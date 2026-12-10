@@ -1,0 +1,16 @@
+AFTERFRAME — Homepage and navigation update
+
+This archive contains the updated project source. node_modules and .env files are intentionally excluded. Keep your existing local .env files and install dependencies with npm install if needed.
+
+Frontend changes:
+- Added /home, /movies, /tv, /anime and /genre/:id routes.
+- Added responsive icon navigation (desktop top navigation, mobile bottom navigation).
+- Added catalogue pages with TMDB trending/popular discovery and Miruro anime discovery.
+- Made the existing landing-page genre panels navigable and full-width vertical cards on phones.
+- Moved SearchOverlay to the app shell so it can be opened from navigation.
+
+Watch history note:
+The supplied source currently stores recent searches, not playback progress. Catch-up areas are intentionally honest placeholders; they will become real resume cards after player progress persistence is added. No API, backend, proxy, BingeAPI, Miruro or playback files were changed.
+
+Validation:
+ESLint passed for all changed JavaScript/JSX files. `npm run build` could not run in this environment because the uploaded node_modules archive is missing the platform-specific Rolldown native binding; no build-success claim is made.
