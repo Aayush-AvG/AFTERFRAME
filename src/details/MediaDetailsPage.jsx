@@ -1,9 +1,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { getMediaDetails } from "@/services/media_router";
-import { getAnimeDetails } from "@/services/anime_details";
 import { getTMDBImageUrl } from "@/services/tmdb";
-import { getMediaPath, navigate } from "@/utils/navigation";
+import { getMediaPath, getWatchPath, navigate } from "@/utils/navigation";
 
 // --------------------------------------------------
 // DATA HELPERS
@@ -242,7 +241,7 @@ const getRecommendationTitle = (item) =>
 // --------------------------------------------------
 
 const Eyebrow = ({ children }) => (
-  <p className="font-mono text-[9px] uppercase tracking-[.28em] text-[#827c73]">
+  <p className="font-light text-[12px] uppercase tracking-[.28em] text-[#827c73]">
     {children}
   </p>
 );
@@ -256,7 +255,7 @@ const SectionHeading = ({ eyebrow, title, count }) => (
       </h2>
     </div>
     {count != null && (
-      <span className="pb-1 font-mono text-[9px] tracking-widest text-[#77716a]">
+      <span className="pb-1 font-light text-[12px] tracking-widest text-[#77716a]">
         {count}
       </span>
     )}
@@ -274,7 +273,7 @@ const PersonCard = ({ person }) => (
           className="h-full w-full object-cover transition duration-500 hover:scale-[1.04]"
         />
       ) : (
-        <div className="flex h-full items-center justify-center font-mono text-[9px] tracking-widest text-[#777]">
+        <div className="flex h-full items-center justify-center font-light text-[12px] tracking-widest text-[#777]">
           NO IMAGE
         </div>
       )}
@@ -299,7 +298,7 @@ const PosterCard = ({ item, onClick }) => (
           className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.045] group-hover:opacity-70"
         />
       ) : (
-        <div className="flex h-full items-center justify-center font-mono text-[9px] text-[#777]">
+        <div className="flex h-full items-center justify-center font-light text-[12px] text-[#777]">
           NO POSTER
         </div>
       )}
@@ -309,7 +308,7 @@ const PosterCard = ({ item, onClick }) => (
       {item.title}
     </p>
     {item.subtitle && (
-      <p className="mt-1 font-mono text-[8px] uppercase tracking-widest text-[#77716a]">
+      <p className="mt-1 font-light text-[8px] uppercase tracking-widest text-[#77716a]">
         {item.subtitle}
       </p>
     )}
@@ -339,17 +338,17 @@ const LoadingPage = () => (
 // MAIN PAGE
 // --------------------------------------------------
 
-const MediaDetailsPage = ({ category, id, onOpenSearch }) => {
+const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch }) => {
   const [media, setMedia] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedSeason, setSelectedSeason] = useState("all");
   const [showAllEpisodes, setShowAllEpisodes] = useState(false);
 
-  // Anime uses the Miruro detail service.
-  // Movie and TV continue through the existing media router.
+  // Every title now follows one provider-aware path. The AbortController cancels
+  // requests when navigation changes instead of merely ignoring late responses.
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
 
     const loadDetails = async () => {
       setLoading(true);
@@ -360,50 +359,40 @@ const MediaDetailsPage = ({ category, id, onOpenSearch }) => {
 
       try {
         if (!id) throw new Error("No media ID was provided.");
+        const provider = routeProvider || (category === "movie" ? "tmdb" : category === "anime" ? "miruro" : "tvmaze");
+        const data = await getMediaDetails({
+          provider,
+          providerId: id,
+          category,
+          signal: controller.signal,
+        });
 
-        const data =
-          category === "anime"
-            ? await getAnimeDetails(id)
-            : await getMediaDetails({
-                provider: category === "movie" ? "tmdb" : "tvmaze",
-                providerId: id,
-              });
-
-        if (!active) return;
-
-        if (!data || typeof data !== "object") {
-          throw new Error("The provider returned an invalid title.");
-        }
+        if (controller.signal.aborted) return;
+        if (!data || typeof data !== "object") throw new Error("The provider returned an invalid title.");
 
         const episodes = asArray(data.episodes);
-
         setMedia({
           ...data,
           id: String(data.id ?? id),
+          provider: data.provider || provider,
           providerId: String(data.providerId ?? id),
           category,
           episodes,
-          totalEpisodes:
-            data.totalEpisodes ||
-            data.number_of_episodes ||
-            data.numberOfEpisodes ||
-            episodes.length,
+          totalEpisodes: data.totalEpisodes || data.number_of_episodes || data.numberOfEpisodes || episodes.length,
         });
       } catch (err) {
-        if (!active) return;
-        console.error(`[${category} details]`, err);
-        setError(err?.message || "We couldn't load this title.");
+        if (!controller.signal.aborted) {
+          console.error(`[${category} details]`, err);
+          setError(err?.message || "We couldn't load this title.");
+        }
       } finally {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
 
     loadDetails();
-
-    return () => {
-      active = false;
-    };
-  }, [category, id]);
+    return () => controller.abort();
+  }, [category, id, routeProvider]);
 
   const people = useMemo(
     () => media ? getPeople(media, category) : [],
@@ -434,6 +423,7 @@ const MediaDetailsPage = ({ category, id, onOpenSearch }) => {
         return {
           id: providerId,
           providerId,
+          provider: media.provider || (category === "movie" ? "tmdb" : category === "anime" ? "miruro" : "tvmaze"),
           category,
           title: getRecommendationTitle(entry),
           poster:
@@ -453,6 +443,7 @@ const MediaDetailsPage = ({ category, id, onOpenSearch }) => {
       return {
         id: relatedId,
         providerId: relatedId,
+        provider: "miruro",
         category: "anime",
         title: getRecommendationTitle(item),
         poster:
@@ -480,13 +471,13 @@ const MediaDetailsPage = ({ category, id, onOpenSearch }) => {
         <div className="mt-8 flex gap-3">
           <button
             onClick={() => window.location.reload()}
-            className="border border-white/25 px-5 py-3 font-mono text-[10px] uppercase tracking-widest transition hover:bg-white hover:text-black"
+            className="border border-white/25 px-5 py-3 font-light text-[10px] uppercase tracking-widest transition hover:bg-white hover:text-black"
           >
             Try again
           </button>
           <button
             onClick={() => navigate("/")}
-            className="border border-white/25 px-5 py-3 font-mono text-[10px] uppercase tracking-widest transition hover:bg-white hover:text-black"
+            className="border border-white/25 px-5 py-3 font-light text-[10px] uppercase tracking-widest transition hover:bg-white hover:text-black"
           >
             Home
           </button>
@@ -591,7 +582,11 @@ const MediaDetailsPage = ({ category, id, onOpenSearch }) => {
     }
   };
 
-  const watchPath = `/watch/${category}/${encodeURIComponent(id)}`;
+  const watchPath = getWatchPath({
+    category,
+    provider: media.provider || routeProvider || (category === "movie" ? "tmdb" : category === "anime" ? "miruro" : "tvmaze"),
+    providerId: id,
+  });
 
   // --------------------------------------------------
   // RENDER
@@ -604,7 +599,7 @@ const MediaDetailsPage = ({ category, id, onOpenSearch }) => {
       <header className="absolute left-0 right-0 top-0 z-30 flex items-center justify-between px-5 py-6 sm:px-10">
         <button
           onClick={() => navigate("/")}
-          className="font-mono text-[10px] tracking-[.25em] text-white/75 transition hover:text-white"
+          className="font-light text-[10px] tracking-[.25em] text-white/75 transition hover:text-white"
         >
           AFTERFRAME <span className="text-white/35">/ HOME</span>
         </button>
@@ -612,13 +607,13 @@ const MediaDetailsPage = ({ category, id, onOpenSearch }) => {
         <div className="flex items-center gap-2">
           <button
             onClick={onOpenSearch}
-            className="border border-white/25 bg-black/20 px-4 py-2.5 font-mono text-[9px] uppercase tracking-[.2em] text-white/80 backdrop-blur transition hover:border-[#D4A17B] hover:text-[#D4A17B]"
+            className="border border-white/25 bg-black/20 px-4 py-2.5 font-light text-[12px] uppercase tracking-[.2em] text-white/80 backdrop-blur transition hover:border-[#D4A17B] hover:text-[#D4A17B]"
           >
             Search
           </button>
           <button
             onClick={handleShare}
-            className="border border-white/25 bg-black/20 px-4 py-2.5 font-mono text-[9px] uppercase tracking-[.2em] text-white/80 backdrop-blur transition hover:border-white/60 hover:text-white"
+            className="border border-white/25 bg-black/20 px-4 py-2.5 font-light text-[12px] uppercase tracking-[.2em] text-white/80 backdrop-blur transition hover:border-white/60 hover:text-white"
           >
             ↗ Share
           </button>
@@ -686,7 +681,7 @@ const MediaDetailsPage = ({ category, id, onOpenSearch }) => {
               </p>
             )}
 
-            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3 font-mono text-[9px] uppercase tracking-[.15em] text-white/65">
+            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3 font-light text-[12px] uppercase tracking-[.15em] text-white/65">
               {rating && <span className="text-[#e8d4a4]">★ {rating}</span>}
               {runtime && (
                 <span>{category === "anime" ? `${runtime} MIN / EP` : `${runtime} MIN`}</span>
@@ -707,7 +702,7 @@ const MediaDetailsPage = ({ category, id, onOpenSearch }) => {
                 {genres.map((genre) => (
                   <span
                     key={genre}
-                    className="border border-white/20 bg-black/10 px-3 py-1.5 font-mono text-[8px] uppercase tracking-widest text-white/75 backdrop-blur-sm"
+                    className="border border-white/20 bg-black/10 px-3 py-1.5 font-light text-[8px] uppercase tracking-widest text-white/75 backdrop-blur-sm"
                   >
                     {genre}
                   </span>
@@ -721,7 +716,7 @@ const MediaDetailsPage = ({ category, id, onOpenSearch }) => {
                   href={trailer}
                   target="_blank"
                   rel="noreferrer"
-                  className="border border-white/35 bg-black/15 px-7 py-4 font-mono text-[10px] uppercase tracking-[.2em] text-white backdrop-blur-sm transition hover:border-white hover:bg-white/10"
+                  className="border border-white/35 bg-black/15 px-7 py-4 font-light text-[10px] uppercase tracking-[.2em] text-white backdrop-blur-sm transition hover:border-white hover:bg-white/10"
                 >
                   Watch trailer ↗
                 </a>
@@ -730,12 +725,12 @@ const MediaDetailsPage = ({ category, id, onOpenSearch }) => {
               {!isUnreleasedMovie ? (
                 <button
                   onClick={() => navigate(watchPath)}
-                  className="bg-[#eeeae3] px-7 py-4 font-mono text-[10px] uppercase tracking-[.2em] text-[#B47A4D] transition hover:bg-white hover:text-[#9B633B]"
+                  className="bg-[#eeeae3] px-7 py-4 font-light text-[10px] uppercase tracking-[.2em] text-[#B47A4D] transition hover:bg-white hover:text-[#9B633B]"
                 >
                   Watch now <span className="ml-2">→</span>
                 </button>
               ) : (
-                <span className="inline-flex items-center border border-[#D4A17B]/45 bg-[#D4A17B]/10 px-7 py-4 font-mono text-[10px] uppercase tracking-[.2em] text-[#D4A17B]">
+                <span className="inline-flex items-center border border-[#D4A17B]/45 bg-[#D4A17B]/10 px-7 py-4 font-light text-[10px] uppercase tracking-[.2em] text-[#D4A17B]">
                   Coming soon
                 </span>
               )}
@@ -853,7 +848,7 @@ const MediaDetailsPage = ({ category, id, onOpenSearch }) => {
                     setSelectedSeason("all");
                     setShowAllEpisodes(false);
                   }}
-                  className={`border px-4 py-2.5 font-mono text-[9px] uppercase tracking-widest transition ${
+                  className={`border px-4 py-2.5 font-light text-[12px] uppercase tracking-widest transition ${
                     selectedSeason === "all"
                       ? "border-[#eeeae3] bg-[#eeeae3] text-black"
                       : "border-white/15 text-white/55 hover:border-white/50 hover:text-white"
@@ -869,7 +864,7 @@ const MediaDetailsPage = ({ category, id, onOpenSearch }) => {
                       setSelectedSeason(String(season.number));
                       setShowAllEpisodes(false);
                     }}
-                    className={`border px-4 py-2.5 font-mono text-[9px] uppercase tracking-widest transition ${
+                    className={`border px-4 py-2.5 font-light text-[12px] uppercase tracking-widest transition ${
                       selectedSeason === String(season.number)
                         ? "border-[#eeeae3] bg-[#eeeae3] text-black"
                         : "border-white/15 text-white/55 hover:border-white/50 hover:text-white"
@@ -908,7 +903,7 @@ const MediaDetailsPage = ({ category, id, onOpenSearch }) => {
                           className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]"
                         />
                       ) : (
-                        <div className="flex h-full items-center justify-center font-mono text-[9px] tracking-widest text-[#777]">
+                        <div className="flex h-full items-center justify-center font-light text-[12px] tracking-widest text-[#777]">
                           EPISODE {number}
                         </div>
                       )}
@@ -952,7 +947,7 @@ const MediaDetailsPage = ({ category, id, onOpenSearch }) => {
             {visibleEpisodes.length > 12 && (
               <button
                 onClick={() => setShowAllEpisodes((value) => !value)}
-                className="mt-6 border border-white/20 px-5 py-3 font-mono text-[9px] uppercase tracking-widest text-white/65 transition hover:border-white/60 hover:text-white"
+                className="mt-6 border border-white/20 px-5 py-3 font-light text-[12px] uppercase tracking-widest text-white/65 transition hover:border-white/60 hover:text-white"
               >
                 {showAllEpisodes
                   ? "Show fewer episodes ↑"
@@ -1004,12 +999,12 @@ const MediaDetailsPage = ({ category, id, onOpenSearch }) => {
 
         {/* FOOTER */}
         <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-7">
-          <p className="font-mono text-[8px] uppercase tracking-[.22em] text-[#625d56]">
+          <p className="font-light text-[8px] uppercase tracking-[.22em] text-[#625d56]">
             AFTERFRAME · A story worth staying for
           </p>
           <button
             onClick={() => navigate("/")}
-            className="font-mono text-[8px] uppercase tracking-[.2em] text-[#827c73] transition hover:text-white"
+            className="font-light text-[8px] uppercase tracking-[.2em] text-[#827c73] transition hover:text-white"
           >
             Back to discovery ↑
           </button>

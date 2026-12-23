@@ -1,4 +1,3 @@
-
 const normalizeText = (value = "") =>
   String(value)
     .toLowerCase()
@@ -17,73 +16,54 @@ const getTitle = (item) =>
   "";
 
 export const classifyMedia = (item, provider) => {
-  if (!item) {
-    throw new Error("Cannot classify an empty media item.");
-  }
+  if (!item) throw new Error("Cannot classify an empty media item.");
 
-  const source = provider || item.provider || item.source;
+  const source = String(provider || item.provider || item.source || "").toLowerCase();
+  const providerId = item.providerId ?? item.id ?? item.sourceId;
 
   if (["miruro", "anime-rapidapi", "anime-streaming-rapidapi"].includes(source) || item.category === "anime") {
     return {
       category: "anime",
-      format:
-        String(item.format).toLowerCase() === "movie"
-          ? "movie"
-          : "tv",
+      format: String(item.format || item.type || "tv").toLowerCase() === "movie" ? "movie" : "tv",
       provider: "miruro",
-      providerId: item.providerId ?? item.id,
+      providerId,
     };
   }
 
-  if (source === "tvmaze" || item.category === "tv") {
-    return {
-      category: "tv",
-      format: "tv",
-      provider: "tvmaze",
-      providerId: item.providerId ?? item.id,
-    };
+  if (source === "tvmaze") {
+    return { category: "tv", format: "tv", provider: "tvmaze", providerId };
   }
 
-  if (item.media_type === "movie" || source === "tmdb-movie") {
-    return {
-      category: "movie",
-      format: "movie",
-      provider: "tmdb",
-      providerId: item.providerId ?? item.id,
-    };
+  if (source === "tmdb" || source === "tmdb-movie" || source === "tmdb-tv") {
+    const category = item.media_type === "tv" || item.category === "tv" || source === "tmdb-tv"
+      ? "tv"
+      : "movie";
+    return { category, format: category, provider: "tmdb", providerId };
   }
 
-  if (item.media_type === "tv" || source === "tmdb-tv") {
-    return {
-      category: "tv",
-      format: "tv",
-      provider: "tmdb",
-      providerId: item.providerId ?? item.id,
-    };
+  if (item.media_type === "movie" || item.category === "movie") {
+    return { category: "movie", format: "movie", provider: "tmdb", providerId };
   }
 
-  throw new Error(
-    "Unknown media type. Supply a provider or media_type."
-  );
+  if (item.media_type === "tv" || item.category === "tv") {
+    return { category: "tv", format: "tv", provider: "tvmaze", providerId };
+  }
+
+  throw new Error("Unknown media type. Supply a provider or media_type.");
 };
 
-export const getComparableTitle = (item) =>
-  normalizeText(getTitle(item));
+export const getComparableTitle = (item) => normalizeText(getTitle(item));
 
 export const isLikelySameTitle = (left, right) => {
   const a = getComparableTitle(left);
   const b = getComparableTitle(right);
-
   if (!a || !b) return false;
   if (a === b || a.includes(b) || b.includes(a)) return true;
 
   const tokensA = new Set(a.split(" "));
   const tokensB = new Set(b.split(" "));
-  const intersection = [...tokensA].filter((token) =>
-    tokensB.has(token)
-  );
+  const intersection = [...tokensA].filter((token) => tokensB.has(token));
   const union = new Set([...tokensA, ...tokensB]);
-
   return intersection.length / union.size >= 0.8;
 };
 

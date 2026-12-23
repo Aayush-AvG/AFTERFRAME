@@ -1,55 +1,65 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import LandingPage from "./components/landing";
 import CatalogPage from "./components/catalogPage";
 import SiteNavigation from "./components/siteNavigation";
 import WatchPage from "./pages/watch";
 import SearchOverlay from "./components/search";
 import { Toaster } from "./components/ui/toast";
-import { parseAppRoute, navigate } from "@/utils/navigation";
+import { parseAppRoute } from "@/utils/navigation";
 import MediaDetailsPage from "./details/MediaDetailsPage";
 
-const App = () => {
-  const [pathname, setPathname] = useState(window.location.pathname);
+const currentLocation = () => `${window.location.pathname}${window.location.search}`;
+
+export default function App() {
+  const [location, setLocation] = useState(currentLocation);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   useEffect(() => {
-    const syncPath = () => setPathname(window.location.pathname);
-    window.addEventListener("popstate", syncPath);
-    return () => window.removeEventListener("popstate", syncPath);
+    const syncLocation = () => setLocation(currentLocation());
+    window.addEventListener("popstate", syncLocation);
+    return () => window.removeEventListener("popstate", syncLocation);
   }, []);
 
-  const route = parseAppRoute(pathname);
+  const route = parseAppRoute(location);
   const isPlayer = route.page === "watch";
   const isDetails = route.page === "details";
-  const activeSection = route.page === "catalog" ? route.section : route.page === "home" ? "landing" : "";
+  const activeSection = route.page === "catalog" ? route.section : route.page === "home" ? "home" : "";
+  const openSearch = useCallback(() => setIsSearchOpen(true), []);
+  const closeSearch = useCallback(() => setIsSearchOpen(false), []);
 
   let page;
   if (route.page === "home") {
-    page = <LandingPage onOpenSearch={() => setIsSearchOpen(true)} />;
+    page = <LandingPage onOpenSearch={openSearch} />;
   } else if (route.page === "catalog") {
     page = <CatalogPage key={`${route.section}-${route.genreId || ""}`} section={route.section} genreId={route.genreId} />;
   } else if (isDetails) {
-    page = <MediaDetailsPage category={route.category} id={route.id} onOpenSearch={() => setIsSearchOpen(true)} />;
+    page = <MediaDetailsPage category={route.category} id={route.id} provider={route.provider} onOpenSearch={openSearch} />;
   } else if (isPlayer) {
     page = ["movie", "tv", "anime"].includes(route.category) && route.id ? (
-      <WatchPage id={route.id} category={route.category} onOpenSearch={() => setIsSearchOpen(true)} />
+      <WatchPage id={route.id} category={route.category} provider={route.provider} onOpenSearch={openSearch} />
     ) : (
-      <main className="flex min-h-svh items-center justify-center bg-[#090909] px-6 text-center text-[#eee]">
-        <div><p className="font-mono text-[9px] uppercase tracking-[.3em] text-[#77716a]">AFTERFRAME / PLAYER</p><h1 className="mt-4 text-3xl font-semibold">This media type isn't supported yet.</h1><button onClick={() => navigate("/")} className="mt-8 border border-white/25 px-5 py-3 font-mono text-[10px] uppercase tracking-widest">Return home</button></div>
+      <main className="af-state-page">
+        <p className="af-eyebrow">AFTERFRAME / PLAYER</p>
+        <h1>This media type isn't supported.</h1>
+        <button type="button" onClick={() => { window.history.pushState({}, "", "/"); window.dispatchEvent(new PopStateEvent("popstate")); }}>Return home</button>
       </main>
     );
   } else {
-    page = <main className="flex min-h-svh items-center justify-center bg-[#090909] px-6 text-center text-[#eee]"><div><p className="font-mono text-[9px] uppercase tracking-[.3em] text-[#77716a]">AFTERFRAME / 404</p><h1 className="mt-4 text-3xl font-semibold">This frame doesn't exist.</h1><button onClick={() => navigate("/")} className="mt-8 border border-white/25 px-5 py-3 font-mono text-[10px] uppercase tracking-widest">Return to landing</button></div></main>;
+    page = (
+      <main className="af-state-page">
+        <p className="af-eyebrow">AFTERFRAME / 404</p>
+        <h1>This frame doesn't exist.</h1>
+        <button type="button" onClick={() => { window.history.pushState({}, "", "/"); window.dispatchEvent(new PopStateEvent("popstate")); }}>Return to landing</button>
+      </main>
+    );
   }
 
   return (
     <>
       <Toaster />
-      {!isPlayer && !isDetails && <SiteNavigation active={activeSection} onSearch={() => setIsSearchOpen(true)} />}
+      {!isPlayer && !isDetails && <SiteNavigation active={activeSection} onSearch={openSearch} />}
       {page}
-      <SearchOverlay isOpen={isSearchOpen} onClose={() => setIsSearchOpen(false)} />
+      <SearchOverlay isOpen={isSearchOpen} onClose={closeSearch} />
     </>
   );
-};
-
-export default App;
+}

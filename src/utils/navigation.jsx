@@ -1,29 +1,47 @@
+const defaultProviderFor = (category) => ({
+  movie: "tmdb",
+  tv: "tvmaze",
+  anime: "miruro",
+}[category] || "");
 
 export const getMediaPath = (media) => {
-  if (!media?.category || media?.providerId == null) {
-    return "/";
-  }
+  if (!media?.category || media?.providerId == null) return "/";
+  const provider = media.provider || defaultProviderFor(media.category);
+  const path = `/${media.category}/${encodeURIComponent(media.providerId)}`;
+  return provider ? `${path}?provider=${encodeURIComponent(provider)}` : path;
+};
 
-  return `/${media.category}/${encodeURIComponent(media.providerId)}`;
+export const getWatchPath = (media) => {
+  if (!media?.category || media?.providerId == null) return "/";
+  const provider = media.provider || defaultProviderFor(media.category);
+  const path = `/watch/${media.category}/${encodeURIComponent(media.providerId)}`;
+  return provider ? `${path}?provider=${encodeURIComponent(provider)}` : path;
 };
 
 export const navigate = (path) => {
   if (typeof window === "undefined" || !path) return;
+  const target = String(path);
+  if (`${window.location.pathname}${window.location.search}` === target) return;
 
-  window.history.pushState({}, "", path);
-
+  window.history.pushState({}, "", target);
   window.dispatchEvent(new PopStateEvent("popstate"));
-
-  window.scrollTo({
-    top: 0,
-    behavior: "auto",
-  });
+  window.scrollTo({ top: 0, behavior: "auto" });
 };
 
-export const parseAppRoute = (pathname = "/") => {
-  const segments = pathname.split("/").filter(Boolean);
+const safeDecode = (value) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
 
-  if (segments.length === 0) return { page: "home" };
+export const parseAppRoute = (pathOrUrl = "/") => {
+  const url = new URL(pathOrUrl, typeof window === "undefined" ? "https://afterframe.invalid" : window.location.origin);
+  const segments = url.pathname.split("/").filter(Boolean).map(safeDecode);
+  const provider = url.searchParams.get("provider") || "";
+
+  if (!segments.length) return { page: "home" };
 
   const [first, second, child] = segments;
 
@@ -31,16 +49,24 @@ export const parseAppRoute = (pathname = "/") => {
     return { page: "catalog", section: first };
   }
 
-  if (first === "genre" && second) {
-    return { page: "catalog", section: "genre", genreId: decodeURIComponent(second) };
-  }
+  if (first === "genre" && second) return { page: "catalog", section: "genre", genreId: second };
 
   if (["movie", "tv", "anime"].includes(first) && second) {
-    return { page: "details", category: first, id: decodeURIComponent(second), child: child || null, childId: null };
+    return {
+      page: "details",
+      category: first,
+      id: second,
+      provider: provider || defaultProviderFor(first),
+    };
   }
 
-  if (first === "watch" && second) {
-    return { page: "watch", category: second, id: child || null };
+  if (first === "watch" && second && child) {
+    return {
+      page: "watch",
+      category: second,
+      id: child,
+      provider: provider || defaultProviderFor(second),
+    };
   }
 
   return { page: "not-found" };

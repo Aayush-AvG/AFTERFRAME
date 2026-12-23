@@ -3,8 +3,9 @@ import EmbedPlayer from "@/components/player/embedPlayer";
 import VidPlayer from "@/components/player/vidPlayer";
 import { getAnimeWatchSources } from "@/services/anime_api";
 import { getMediaDetails, resolveTMDBTVId } from "@/services/media_router";
+import { getTMDBSeasonDetails } from "@/services/tmdb";
 import { getMediaStreamOptions } from "@/services/streaming/stream_resolver";
-import { navigate } from "@/utils/navigation";
+import { getMediaPath, navigate } from "@/utils/navigation";
 
 const PROVIDERS = {
   movie: "tmdb-movie",
@@ -17,7 +18,7 @@ const getDisplayTitle = (media) => {
   return media?.title?.english || media?.title?.userPreferred || media?.title?.romaji || media?.name || media?.original_title || "Untitled";
 };
 
-export default function WatchPage({ id, category, onOpenSearch }) {
+export default function WatchPage({ id, category, provider: routeProvider, onOpenSearch }) {
   const [media, setMedia] = useState(null);
   const [tmdbId, setTmdbId] = useState(null);
   const [selectedStream, setSelectedStream] = useState(null);
@@ -25,6 +26,9 @@ export default function WatchPage({ id, category, onOpenSearch }) {
   const [diagnostics, setDiagnostics] = useState(null);
   const [selectedSeason, setSelectedSeason] = useState("");
   const [selectedEpisode, setSelectedEpisode] = useState("");
+  const [loadedSeasonEpisodes, setLoadedSeasonEpisodes] = useState([]);
+  const [seasonLoading, setSeasonLoading] = useState(false);
+  const [seasonError, setSeasonError] = useState("");
   const [selectedAnimeEpisode, setSelectedAnimeEpisode] = useState("");
   const [animeSources, setAnimeSources] = useState([]);
   const [selectedAnimeSource, setSelectedAnimeSource] = useState("");
@@ -35,8 +39,9 @@ export default function WatchPage({ id, category, onOpenSearch }) {
   const [playbackLoading, setPlaybackLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const provider = PROVIDERS[category];
-  const detailsPath = `/${category}/${encodeURIComponent(id)}`;
+  const provider = routeProvider || PROVIDERS[category];
+  const isTMDBTV = provider === "tmdb" || provider === "tmdb-tv";
+  const detailsPath = getMediaPath({ category, provider, providerId: id });
   const title = getDisplayTitle(media);
 
   useEffect(() => {
@@ -50,6 +55,9 @@ export default function WatchPage({ id, category, onOpenSearch }) {
       setTmdbId(null);
       setSelectedSeason("");
       setSelectedEpisode("");
+      setLoadedSeasonEpisodes([]);
+      setSeasonLoading(false);
+      setSeasonError("");
       setSelectedAnimeEpisode("");
       setAnimeSources([]);
       setSelectedAnimeSource("");
@@ -59,7 +67,7 @@ export default function WatchPage({ id, category, onOpenSearch }) {
 
       try {
         if (!provider) throw new Error("This media type is not supported yet.");
-        const details = await getMediaDetails({ provider, providerId: id });
+        const details = await getMediaDetails({ provider, providerId: id, category, signal: controller.signal });
         if (!active) return;
         setMedia(details);
 
@@ -74,7 +82,7 @@ export default function WatchPage({ id, category, onOpenSearch }) {
 
         if (category === "tv") {
           setResolvingTvId(true);
-          const resolvedId = await resolveTMDBTVId(details);
+          const resolvedId = isTMDBTV ? id : await resolveTMDBTVId(details, { signal: controller.signal });
           if (!active) return;
           setTmdbId(resolvedId);
 
@@ -115,11 +123,41 @@ export default function WatchPage({ id, category, onOpenSearch }) {
     .sort((a, b) => Number(a.number) - Number(b.number)), [media]);
 
   const episodes = useMemo(() => {
-    if (!media || category !== "tv" || selectedSeason === "") return [];
-    return (media.episodes ?? [])
-      .filter((episode) => Number(episode.season) === Number(selectedSeason) && Number(episode.number) > 0)
+    if (!media || category !== "tv" || selectedSeason === "" || (isTMDBTV && seasonLoading)) return [];
+    const source = isTMDBTV ? loadedSeasonEpisodes : (media.episodes ?? []);
+    return source
+      .filter((episode) => (isTMDBTV || Number(episode.season) === Number(selectedSeason)) && Number(episode.number) > 0)
       .sort((a, b) => Number(a.number) - Number(b.number));
-  }, [media, category, selectedSeason]);
+  }, [media, category, selectedSeason, isTMDBTV, loadedSeasonEpisodes, seasonLoading]);
+
+  useEffect(() => {
+    if (category !== "tv" || !isTMDBTV || !media || selectedSeason === "") return undefined;
+    const controller = new AbortController();
+    setLoadedSeasonEpisodes([]);
+    setSeasonLoading(true);
+    setSeasonError("");
+    getTMDBSeasonDetails(media.id || id, Number(selectedSeason), { signal: controller.signal })
+      .then((season) => {
+        if (!controller.signal.aborted) {
+          setLoadedSeasonEpisodes(season.episodes || []);
+          setSeasonLoading(false);
+        }
+      })
+      .catch((requestError) => {
+        if (!controller.signal.aborted) {
+          setSeasonError(requestError.message || "Unable to load this season.");
+          setSeasonLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [category, isTMDBTV, media, id, selectedSeason]);
+
+  useEffect(() => {
+    if (!isTMDBTV || !episodes.length) return;
+    if (!selectedEpisode || !episodes.some((episode) => String(episode.number) === String(selectedEpisode))) {
+      setSelectedEpisode(String(episodes[0].number));
+    }
+  }, [isTMDBTV, episodes, selectedEpisode]);
 
   const animeEpisodes = useMemo(() => (media?.episodes || []).filter((episode) =>
     episode.audio === animeAudio && (!animeServer || episode.provider === animeServer)
@@ -142,17 +180,9 @@ export default function WatchPage({ id, category, onOpenSearch }) {
         const result = await getAnimeWatchSources(selectedAnimeEpisode, { signal: controller.signal });
         if (!active) return;
         const sources = result.sources || [];
-      
-setAnimeSources(sources);
-
-const preferredSource =
-  sources.find((source) => source.type === "embed") ||
-  sources[0];
-
-setSelectedAnimeSource(preferredSource?.id || "");
-
-
-setSelectedAnimeSource(preferredSource?.id || "");
+        setAnimeSources(sources);
+        const preferredSource = sources.find((source) => source.type === "embed") || sources[0];
+        setSelectedAnimeSource(preferredSource?.id || "");
         setDiagnostics(sources.length ? null : {
           status: "no-anime-sources",
           message: "The API did not return playable sources for this episode and audio selection.",
@@ -211,6 +241,12 @@ setSelectedAnimeSource(preferredSource?.id || "");
   const handleSeasonChange = (event) => {
     const nextSeason = event.target.value;
     setSelectedSeason(nextSeason);
+    if (isTMDBTV) {
+      setSelectedEpisode("");
+      setLoadedSeasonEpisodes([]);
+      setSeasonLoading(true);
+      return;
+    }
     const firstEpisode = (media?.episodes ?? [])
       .filter((episode) => Number(episode.season) === Number(nextSeason) && Number(episode.number) > 0)
       .sort((a, b) => Number(a.number) - Number(b.number))[0];
@@ -218,16 +254,16 @@ setSelectedAnimeSource(preferredSource?.id || "");
   };
 
   if (loading) {
-    return <main className="flex min-h-svh items-center justify-center bg-[#090909] text-[#eee]"><p className="font-mono text-[10px] tracking-[.25em] text-white/50">LOADING TITLE...</p></main>;
+    return <main className="flex min-h-svh items-center justify-center bg-[#090909] text-[#eee]"><p className="font-light text-[10px] tracking-[.25em] text-white/50">LOADING TITLE...</p></main>;
   }
 
   if (error || !media) {
     return (
       <main className="flex min-h-svh flex-col items-center justify-center bg-[#090909] px-6 text-center text-[#eee]">
-        <p className="font-mono text-[9px] tracking-[.3em] text-white/40">AFTERFRAME / PLAYER</p>
+        <p className="font-light text-[12px] tracking-[.3em] text-white/40">AFTERFRAME / PLAYER</p>
         <h1 className="mt-5 text-3xl">Unable to load this title.</h1>
         <p className="mt-3 text-sm text-white/50">{error}</p>
-        <button onClick={() => navigate(detailsPath)} className="mt-8 border border-white/25 px-5 py-3 font-mono text-[10px] uppercase tracking-widest">Back to details</button>
+        <button onClick={() => navigate(detailsPath)} className="mt-8 border border-white/25 px-5 py-3 font-light text-[10px] uppercase tracking-widest">Back to details</button>
       </main>
     );
   }
@@ -238,10 +274,10 @@ setSelectedAnimeSource(preferredSource?.id || "");
     <main className="min-h-svh bg-[#090909] px-5 py-6 text-[#eee] sm:px-10">
       <div className="mx-auto max-w-6xl">
         <header className="mb-8 flex items-center justify-between gap-4">
-          <button onClick={() => navigate(detailsPath)} className="font-mono text-[10px] tracking-[.2em] text-white/60 hover:text-white">← BACK TO TITLE</button>
+          <button onClick={() => navigate(detailsPath)} className="font-light text-[10px] tracking-[.2em] text-white/60 hover:text-white">← BACK TO TITLE</button>
           <div className="flex items-center gap-4">
-            <button onClick={onOpenSearch} className="font-mono text-[9px] uppercase tracking-[.2em] text-[#D4A17B] transition hover:text-white">Search</button>
-            <span className="font-mono text-[9px] tracking-[.25em] text-white/35">AFTERFRAME / PLAYER</span>
+            <button onClick={onOpenSearch} className="font-light text-[12px] uppercase tracking-[.2em] text-[#D4A17B] transition hover:text-white">Search</button>
+            <span className="font-light text-[12px] tracking-[.25em] text-white/35">AFTERFRAME / PLAYER</span>
           </div>
         </header>
 
@@ -249,29 +285,30 @@ setSelectedAnimeSource(preferredSource?.id || "");
 
         {category === "tv" && (
           <section className="mb-6 flex flex-wrap gap-4">
-            <label className="flex flex-col gap-2"><span className="font-mono text-[9px] tracking-widest text-white/45">SEASON</span>
+            <label className="flex flex-col gap-2"><span className="font-light text-[12px] tracking-widest text-white/45">SEASON</span>
               <select value={selectedSeason} onChange={handleSeasonChange} className="min-w-40 border border-white/15 bg-[#151515] px-4 py-3 text-sm text-white outline-none">
                 <option value="">Select season</option>
                 {seasons.map((season) => <option key={season.id || season.number} value={season.number}>{season.name || `Season ${season.number}`}</option>)}
               </select>
             </label>
-            <label className="flex flex-col gap-2"><span className="font-mono text-[9px] tracking-widest text-white/45">EPISODE</span>
-              <select value={selectedEpisode} onChange={(event) => setSelectedEpisode(event.target.value)} disabled={!episodes.length} className="min-w-48 border border-white/15 bg-[#151515] px-4 py-3 text-sm text-white outline-none disabled:opacity-40">
+            <label className="flex flex-col gap-2"><span className="font-light text-[12px] tracking-widest text-white/45">EPISODE</span>
+              <select value={selectedEpisode} onChange={(event) => setSelectedEpisode(event.target.value)} disabled={!episodes.length || seasonLoading} className="min-w-48 border border-white/15 bg-[#151515] px-4 py-3 text-sm text-white outline-none disabled:opacity-40">
                 <option value="">Select episode</option>
-                {episodes.map((episode) => <option key={episode.id} value={episode.number}>{`Episode ${episode.number}: ${episode.name || "Untitled"}`}</option>)}
+                {seasonLoading ? <option value="">Loading episodes…</option> : episodes.map((episode) => <option key={episode.id || episode.number} value={episode.number}>{`Episode ${episode.number}: ${episode.name || "Untitled"}`}</option>)}
               </select>
+              {seasonError && <p role="status" className="text-xs text-red-300">{seasonError}</p>}
             </label>
           </section>
         )}
 
         {category === "anime" && (
           <section className="mb-6 flex flex-wrap gap-4">
-            <label className="flex flex-col gap-2"><span className="font-mono text-[9px] tracking-widest text-white/45">EPISODE</span>
+            <label className="flex flex-col gap-2"><span className="font-light text-[12px] tracking-widest text-white/45">EPISODE</span>
               <select value={selectedAnimeEpisode} onChange={(event) => setSelectedAnimeEpisode(event.target.value)} className="min-w-64 border border-white/15 bg-[#151515] px-4 py-3 text-sm text-white outline-none">
                 {animeEpisodes.map((episode, index) => <option key={episode.id || index} value={episode.id}>{`Episode ${episode.number ?? index + 1}: ${episode.name || episode.title || "Untitled"}`}</option>)}
               </select>
             </label>
-            <label className="flex flex-col gap-2"><span className="font-mono text-[9px] tracking-widest text-white/45">AUDIO</span>
+            <label className="flex flex-col gap-2"><span className="font-light text-[12px] tracking-widest text-white/45">AUDIO</span>
               <select value={animeAudio} onChange={(event) => {
                 const nextAudio = event.target.value;
                 const first = (media.episodes || []).find((episode) => episode.audio === nextAudio && (!animeServer || episode.provider === animeServer)) || (media.episodes || []).find((episode) => episode.audio === nextAudio);
@@ -281,7 +318,7 @@ setSelectedAnimeSource(preferredSource?.id || "");
                 <option value="sub">Sub</option><option value="dub">Dub</option>
               </select>
             </label>
-            <label className="flex flex-col gap-2"><span className="font-mono text-[9px] tracking-widest text-white/45">SERVER</span>
+            <label className="flex flex-col gap-2"><span className="font-light text-[12px] tracking-widest text-white/45">SERVER</span>
               <select value={animeServer} onChange={(event) => {
                 const nextServer = event.target.value;
                 const first = (media.episodes || []).find((episode) => episode.audio === animeAudio && (!nextServer || episode.provider === nextServer));
@@ -291,7 +328,7 @@ setSelectedAnimeSource(preferredSource?.id || "");
                 <option value="">All servers</option>{animeProviders.map((name) => <option key={name} value={name}>{name}</option>)}
               </select>
             </label>
-            {animeSources.length > 1 && <label className="flex flex-col gap-2"><span className="font-mono text-[9px] tracking-widest text-white/45">QUALITY / SOURCE</span>
+            {animeSources.length > 1 && <label className="flex flex-col gap-2"><span className="font-light text-[12px] tracking-widest text-white/45">QUALITY / SOURCE</span>
               <select value={selectedAnimeSource} onChange={(event) => setSelectedAnimeSource(event.target.value)} className="min-w-36 border border-white/15 bg-[#151515] px-4 py-3 text-sm text-white outline-none">
                
 {animeSources.map((source) => (
@@ -311,27 +348,27 @@ setSelectedAnimeSource(preferredSource?.id || "");
               <VidPlayer source={currentAnimeSource} title={title} />
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-white/60">Miruro source · {currentAnimeSource.quality || "Auto"}</p>
-                <span className="font-mono text-[9px] tracking-widest text-white/35">{currentAnimeSource.type?.toUpperCase() || "VIDEO"}</span>
+                <span className="font-light text-[12px] tracking-widest text-white/35">{currentAnimeSource.type?.toUpperCase() || "VIDEO"}</span>
               </div>
             </>
           ) : (
             <section className="flex min-h-[45vh] flex-col items-center justify-center border border-white/10 px-6 text-center">
-              <p className="font-mono text-[9px] tracking-[.3em] text-white/35">{playbackLoading ? "RESOLVING SOURCE" : diagnostics?.status?.replaceAll("-", " ").toUpperCase() || "NO SOURCE FOUND"}</p>
+              <p className="font-light text-[12px] tracking-[.3em] text-white/35">{playbackLoading ? "RESOLVING SOURCE" : diagnostics?.status?.replaceAll("-", " ").toUpperCase() || "NO SOURCE FOUND"}</p>
               <h2 className="mt-5 text-2xl font-semibold">{playbackLoading ? "Finding a playable stream…" : "This episode has no playable source."}</h2>
               <p className="mt-3 max-w-md text-sm leading-7 text-white/50">{diagnostics?.message || (media.episodes?.length ? "Try another episode, audio type, or server." : "The anime API did not return an episode list for this title.")}</p>
-              <button onClick={() => navigate(detailsPath)} className="mt-8 border border-white/25 px-5 py-3 font-mono text-[10px] uppercase tracking-widest hover:bg-white hover:text-black">Return to details</button>
+              <button onClick={() => navigate(detailsPath)} className="mt-8 border border-white/25 px-5 py-3 font-light text-[10px] uppercase tracking-widest hover:bg-white hover:text-black">Return to details</button>
             </section>
           )
         ) : embed ? (
-          <><EmbedPlayer source={embed} title={title} /><div className="mt-5 flex items-center justify-between gap-4"><p className="text-xs text-white/70">Source: {embed.provider}</p><span className="font-mono text-[9px] tracking-widest text-white/35">AFTERFRAME / EMBED</span></div></>
+          <><EmbedPlayer source={embed} title={title} /><div className="mt-5 flex items-center justify-between gap-4"><p className="text-xs text-white/70">Source: {embed.provider}</p><span className="font-light text-[12px] tracking-widest text-white/35">AFTERFRAME / EMBED</span></div></>
         ) : selectedStream ? (
           <><VidPlayer source={selectedStream.file} title={title} /><div className="mt-5"><p className="text-xs text-white/70">Source: {selectedStream.provider}</p><p className="mt-1 text-[11px] text-white/40">{selectedStream.license}</p></div></>
         ) : (
           <section className="flex min-h-[45vh] flex-col items-center justify-center border border-white/10 px-6 text-center">
-            <p className="font-mono text-[9px] tracking-[.3em] text-white/35">{diagnostics?.status?.replaceAll("-", " ").toUpperCase() || "NO SOURCE FOUND"}</p>
+            <p className="font-light text-[12px] tracking-[.3em] text-white/35">{diagnostics?.status?.replaceAll("-", " ").toUpperCase() || "NO SOURCE FOUND"}</p>
             <h2 className="mt-5 text-2xl font-semibold">This title isn't available to stream here.</h2>
             <p className="mt-3 max-w-md text-sm leading-7 text-white/50">{diagnostics?.message || "We couldn't find a suitable source for this title."}</p>
-            <button onClick={() => navigate(detailsPath)} className="mt-8 border border-white/25 px-5 py-3 font-mono text-[10px] uppercase tracking-widest hover:bg-white hover:text-black">Return to details</button>
+            <button onClick={() => navigate(detailsPath)} className="mt-8 border border-white/25 px-5 py-3 font-light text-[10px] uppercase tracking-widest hover:bg-white hover:text-black">Return to details</button>
           </section>
         )}
       </div>

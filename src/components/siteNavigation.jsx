@@ -1,5 +1,6 @@
 import { Film, Home, Clapperboard, Tv, Search } from "lucide-react";
 import { navigate } from "@/utils/navigation";
+import ShinyText from "@/components/ui/ShinyText";
 
 const items = [
   { id: "home", label: "Home", path: "/home", icon: Home },
@@ -9,33 +10,37 @@ const items = [
 ];
 
 export default function SiteNavigation({ active = "landing", onSearch }) {
+  const renderItems = (mobile = false) => items.map(({ id, label, path, icon: Icon }) => (
+    <button
+      key={id}
+      type="button"
+      className={`${mobile ? "af-mobile-nav-link" : "af-nav-link"} ${active === id ? "is-active" : ""}`}
+      onClick={() => navigate(path)}
+      aria-current={active === id ? "page" : undefined}
+    >
+      <Icon size={mobile ? 19 : 17} strokeWidth={1.65} aria-hidden="true" />
+      <span>{label}</span>
+    </button>
+  ));
+
   return (
     <>
       <header className="af-topbar">
-        <button className="af-wordmark" onClick={() => navigate("/")} aria-label="Afterframe landing page">
-          AFTERFRAME
+        <button type="button" className="af-wordmark" onClick={() => navigate("/")} aria-label="Afterframe landing page">
+          <ShinyText>AFTERFRAME</ShinyText>
         </button>
         <nav className="af-desktop-nav" aria-label="Main navigation">
-          {items.map(({ id, label, path, icon: Icon }) => (
-            <button key={id} type="button" className={`af-nav-link ${active === id ? "is-active" : ""}`} onClick={() => navigate(path)} aria-current={active === id ? "page" : undefined}>
-              <Icon size={16} strokeWidth={1.7} />
-              <span>{label}</span>
-            </button>
-          ))}
-          <button type="button" className="af-nav-link" onClick={onSearch} aria-label="Search">
-            <Search size={16} strokeWidth={1.7} /><span>Search</span>
+          {renderItems()}
+          <button type="button" className="af-nav-link" onClick={onSearch} aria-label="Search the catalogue">
+            <Search size={17} strokeWidth={1.65} aria-hidden="true" /><span>Search</span>
           </button>
         </nav>
       </header>
 
       <nav className="af-mobile-nav" aria-label="Main navigation">
-        {items.map(({ id, label, path, icon: Icon }) => (
-          <button key={id} type="button" className={`af-mobile-nav-link ${active === id ? "is-active" : ""}`} onClick={() => navigate(path)} aria-current={active === id ? "page" : undefined}>
-            <Icon size={19} strokeWidth={1.7} /><span>{label}</span>
-          </button>
-        ))}
-        <button type="button" className="af-mobile-nav-link" onClick={onSearch}>
-          <Search size={19} strokeWidth={1.7} /><span>Search</span>
+        {renderItems(true)}
+        <button type="button" className="af-mobile-nav-link" onClick={onSearch} aria-label="Search the catalogue">
+          <Search size={19} strokeWidth={1.65} aria-hidden="true" /><span>Search</span>
         </button>
       </nav>
     </>
