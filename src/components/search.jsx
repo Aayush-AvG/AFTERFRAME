@@ -197,7 +197,7 @@ const submit = async (value = query) => {
         </header>
 
         <div className="af-search-main mx-auto mt-[9vh] w-full max-w-190">
-          <p className="mb-5 text-center font-mono text-[9px] uppercase tracking-[.35em] text-[#77716a]">
+          <p className="mb-5 text-center font-mono text-[12px] uppercase tracking-[.35em] text-[#77716a]">
             The next story starts here
           </p>
 
@@ -292,7 +292,7 @@ const submit = async (value = query) => {
               {item.title}
             </p>
 
-            <p className="af-search-result-meta mt-1 font-mono text-[9px] uppercase tracking-widest text-[#777]">
+            <p className="af-search-result-meta mt-1 font-mono text-[12px] uppercase tracking-widest text-[#777]">
               {item.category === "movie"
                 ? "FILM"
                 : item.category === "anime"
@@ -327,7 +327,7 @@ const submit = async (value = query) => {
                     type="button"
                     onClick={clearRecentSearches}
                     tabIndex={isOpen ? 0 : -1}
-                    className="font-mono text-[9px] uppercase tracking-[.15em] text-[#68645e] transition-colors hover:text-white"
+                    className="font-mono text-[12px] uppercase tracking-[.15em] text-[#68645e] transition-colors hover:text-white"
                   >
                     Clear all
                   </button>
@@ -372,7 +372,7 @@ const submit = async (value = query) => {
                   onClick={() => setShowAllTrending((current) => !current)}
                   tabIndex={isOpen ? 0 : -1}
                   aria-expanded={showAllTrending}
-                  className="whitespace-nowrap font-mono text-[9px] uppercase tracking-[.15em] text-[#8f8980] transition-colors hover:text-white"
+                  className="whitespace-nowrap font-mono text-[12px] uppercase tracking-[.15em] text-[#8f8980] transition-colors hover:text-white"
                 >
                   {showAllTrending ? "Show less ↑" : "Explore all ↗"}
                 </button>
@@ -389,7 +389,7 @@ const submit = async (value = query) => {
                       tabIndex={isOpen ? 0 : -1}
                       className="af-search-chip group flex items-center gap-2 border border-white/13 px-3 py-2.5 text-left text-xs text-[#aaa69e] transition-all duration-300 hover:border-white/50 hover:bg-white/06 hover:text-white"
                     >
-                      <span className="font-mono text-[9px] text-[#5f5b55]">
+                      <span className="font-mono text-[12px] text-[#5f5b55]">
                         {String(index + 1).padStart(2, "0")}
                       </span>
                       {trend}

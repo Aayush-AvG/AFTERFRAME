@@ -71,6 +71,7 @@ function HeroCarousel({ items }) {
     <section className="af-hero" style={backdrop ? { backgroundImage: `linear-gradient(90deg, rgba(10,10,10,.94) 0%, rgba(10,10,10,.72) 46%, rgba(10,10,10,.18) 100%), linear-gradient(0deg, #090909 0%, transparent 52%), url("${backdrop}")` } : undefined} aria-label="Featured titles">
       <div className="af-hero-frame-mark" aria-hidden="true"><span>AF</span><i /></div>
       <div className="af-hero-copy">
+        <p className="af-overline">A STORY IN THE ARCHIVE</p>
         <p className="af-hero-kicker">FEATURED · {item.category?.toUpperCase() || "DISCOVER"}</p>
         <h1>{titleOf(item)}</h1>
         <p className="af-hero-description">{item.overview || item.description || "A story worth making time for."}</p>
@@ -137,8 +138,8 @@ export default function CatalogPage({ section = "home", genreId = null }) {
           ];
         } else if (section === "anime") {
           const [spotlight, airing, recent] = await Promise.all([safe(getAnimeSpotlight()), safe(getTopAiringAnime()), safe(getRecentAnimeEpisodes())]);
-          const animeSpotlight = normalizeMediaList(spotlight, "miruro");
-          const animeAiring = normalizeMediaList(airing, "miruro");
+          const animeSpotlight = normalizeMediaList(spotlight, "anilist");
+          const animeAiring = normalizeMediaList(airing, "anilist");
           nextFeatured = [...animeSpotlight, ...animeAiring].slice(0, 6);
           nextRows = [
             { title: "Anime spotlight", items: animeSpotlight.slice(0, 18) },
@@ -148,8 +149,8 @@ export default function CatalogPage({ section = "home", genreId = null }) {
         } else if (section === "genre" && genre) {
           if (genre.id === "anime") {
             const [spotlight, airing, recent] = await Promise.all([safe(getAnimeSpotlight()), safe(getTopAiringAnime()), safe(getRecentAnimeEpisodes())]);
-            const animeSpotlight = normalizeMediaList(spotlight, "miruro");
-            const animeAiring = normalizeMediaList(airing, "miruro");
+            const animeSpotlight = normalizeMediaList(spotlight, "anilist");
+            const animeAiring = normalizeMediaList(airing, "anilist");
             nextFeatured = [...animeSpotlight, ...animeAiring].slice(0, 6);
             nextRows = [{ title: "Top anime picks", items: animeSpotlight }, { title: "Airing now", items: animeAiring }, { title: "Recently updated", items: recent }];
           } else {
@@ -197,12 +198,12 @@ export default function CatalogPage({ section = "home", genreId = null }) {
             <p>{pageDescription}</p>
           </div>
           <div className="af-catalog-aside" aria-hidden="true">
+            <span>THE MOVING IMAGE ARCHIVE</span>
             <strong>{section === "movies" ? "01" : section === "tv" ? "02" : section === "anime" || genre?.id === "anime" ? "03" : "AF"}</strong>
             <i />
           </div>
         </header>
         {featured.length > 0 && <HeroCarousel items={featured} />}
-        {/* {loading && <p className="af-loading-note" role="status">Gathering stories…</p>} */}
         {error && <p className="af-error-note" role="alert">{error}</p>}
         <div className="af-catalog-rows">
           {rows.map((row) => <MediaRow key={row.title} title={row.title} items={row.items} />)}

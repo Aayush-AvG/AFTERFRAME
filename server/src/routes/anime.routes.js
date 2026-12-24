@@ -1,14 +1,8 @@
-
 import { Router } from "express";
 import { Readable } from "node:stream";
 import {
   getAnimeEpisodes,
-  getAnimeInfo,
   getAnimeWatch,
-  getRecent,
-  getSpotlight,
-  getTrending,
-  searchAnime,
 } from "../services/anime.service.js";
 
 const router = Router();
@@ -42,10 +36,10 @@ const isAllowedStreamUrl = (value) => {
 const makeProxyUrl = (url) =>
   `/api/anime/proxy?url=${encodeURIComponent(url)}`;
 
-const handle = (request, cacheControl = "public, max-age=90, stale-while-revalidate=300") => async (req, res) => {
+const handle = (request) => async (req, res) => {
   try {
     const data = await request(req);
-    res.setHeader("Cache-Control", cacheControl);
+    res.setHeader("Cache-Control", "public, max-age=30");
     return res.json(data);
   } catch (error) {
     const status = Number(error.status) || 502;
@@ -59,7 +53,6 @@ const handle = (request, cacheControl = "public, max-age=90, stale-while-revalid
 
 // HLS playlist, subtitle, and segment proxy.
 router.get("/proxy", async (req, res) => {
-  res.setHeader("Cache-Control", "no-store");
   try {
     let targetUrl = String(req.query.url || "");
 
@@ -210,39 +203,11 @@ router.get("/proxy", async (req, res) => {
   }
 });
 
-router.get("/spotlight", handle(() => getSpotlight(), "public, max-age=120, stale-while-revalidate=600"));
-router.get("/trending", handle(() => getTrending(), "public, max-age=120, stale-while-revalidate=600"));
-router.get("/recent", handle(() => getRecent(), "public, max-age=90, stale-while-revalidate=300"));
-
-router.get(
-  "/search",
-  handle((req) => {
-    const query = String(req.query.query || "").trim();
-
-    if (!query) {
-      const error = new Error("A search query is required.");
-      error.status = 400;
-      throw error;
-    }
-
-    return searchAnime({
-      query,
-      page: Math.max(1, Number(req.query.page) || 1),
-      perPage: Math.min(
-        50,
-        Math.max(1, Number(req.query.per_page) || 20)
-      ),
-    });
-  }, "public, max-age=45, stale-while-revalidate=180")
-);
-
-router.get("/info/:id", handle((req) => getAnimeInfo(req.params.id), "public, max-age=1800, stale-while-revalidate=21600"));
-router.get("/episodes/:id", handle((req) => getAnimeEpisodes(req.params.id), "public, max-age=120, stale-while-revalidate=900"));
+router.get("/episodes/:id", handle((req) => getAnimeEpisodes(req.params.id)));
 
 router.get(
   "/watch",
   async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
     try {
       const id = String(req.query.id || "");
 

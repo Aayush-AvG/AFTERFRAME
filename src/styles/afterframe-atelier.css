@@ -1,8 +1,4 @@
-/* AFTERFRAME / ATELIER
-   A paper-and-ink film archive with a dry-brush display voice.
-   This file intentionally sits after index.css so the new visual system
-   supersedes the discarded dark rail/catalog presentation without touching
-   provider, routing, or playback logic. */
+
 
 :root {
   --af-paper: #eee9dd;
@@ -21,8 +17,9 @@
   --af-font-brush: "Protest Revolution", Impact, sans-serif;
   --af-font-display: "Space Grotesk", "Arial", sans-serif;
   --af-font-body: "Manrope", "Arial", sans-serif;
-  --af-font-editorial: "Instrument Serif", Georgia, serif;
-  --af-font-mono: "Geist Mono", monospace;
+  --af-display: "Newsreader Variable", "Newsreader", Georgia, serif;
+  --af-interface: "IBM Plex Sans Variable", "IBM Plex Sans", Arial, sans-serif;
+  --af-reading: "Newsreader Variable", "Newsreader", Georgia, serif;
   color-scheme: light;
 }
 
@@ -131,7 +128,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   background: none;
   color: #6f6960;
   font-family: var(--af-font-mono);
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: .12em;
   text-transform: uppercase;
   cursor: pointer;
@@ -175,7 +172,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   place-items: center;
   border: 1px solid currentColor;
   font-family: var(--af-font-mono);
-  font-size: 9px;
+  font-size: 12px;
   opacity: .65;
 }
 .af-mobile-nav { display: none; }

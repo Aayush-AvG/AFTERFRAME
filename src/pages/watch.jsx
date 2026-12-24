@@ -10,7 +10,7 @@ import { navigate } from "@/utils/navigation";
 const PROVIDERS = {
   movie: "tmdb-movie",
   tv: "tmdb-tv",
-  anime: "miruro",
+  anime: "anilist",
 };
 
 const getDisplayTitle = (media) => {
@@ -366,13 +366,12 @@ setSelectedAnimeSource(preferredSource?.id || "");
             </section>
           )
         ) : embed ? (
-          <><EmbedPlayer source={embed} title={title} /><div className="mt-5 flex items-center justify-between gap-4"><p className="text-xs text-white/70">Source: {embed.provider}</p><span className="font-mono text-[9px] tracking-widest text-white/35">AFTERFRAME / EMBED</span></div></>
+          <><EmbedPlayer source={embed} title={title} /><div className="mt-5 flex items-center justify-between gap-4"><p className="text-xs text-white/70">Source: {embed.provider}</p></div></>
         ) : selectedStream ? (
           <><VidPlayer source={selectedStream.file} title={title} /><div className="mt-5"><p className="text-xs text-white/70">Source: {selectedStream.provider}</p><p className="mt-1 text-[11px] text-white/40">{selectedStream.license}</p></div></>
         ) : playbackLoading || seasonLoading || (category === "tv" && Boolean(selectedSeason) && !selectedEpisode && !diagnostics?.status) ? (
           <section className="af-watch-resolving flex min-h-[45vh] flex-col items-center justify-center border border-white/10 px-6 text-center" role="status" aria-live="polite">
             <span className="af-watch-loader-mark" aria-hidden="true" />
-            <p className="mt-6 font-mono text-[9px] tracking-[.28em] text-white/40">AFTERFRAME / SOURCE DESK</p>
             <h2 className="mt-4 text-2xl font-semibold">{seasonLoading ? "Opening the season…" : "Finding your stream…"}</h2>
             <p className="mt-3 max-w-md text-sm leading-7 text-white/50">Checking the selected episode and preparing the screening room.</p>
           </section>

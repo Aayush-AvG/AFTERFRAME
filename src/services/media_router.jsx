@@ -33,7 +33,8 @@ const mergeResults = (items) => {
     const duplicateIndex = unique.findIndex((existing) => {
       const existingTitle = getComparableTitle(existing);
       const existingYear = String(existing.releaseDate ?? "").slice(0, 4);
-      return title && title === existingTitle && (!year || !existingYear || year === existingYear);
+      return item.category === existing.category && title && title === existingTitle &&
+        (!year || !existingYear || year === existingYear);
     });
 
     if (duplicateIndex === -1) unique.push(item);
@@ -64,7 +65,6 @@ export const searchMedia = async (query, options = {}) => {
 
   const jobs = [];
 
-  // One TMDB multi-search serves both films and series. No duplicate movie + TV search.
   if (includeMovies || includeTV) {
     jobs.push(
       withTimeout((requestOptions) => searchMulti(query, requestOptions), "TMDB")
@@ -80,9 +80,9 @@ export const searchMedia = async (query, options = {}) => {
 
   if (includeAnime) {
     jobs.push(
-      withTimeout((requestOptions) => searchAnime(query, requestOptions), "Miruro Anime")
+      withTimeout((requestOptions) => searchAnime(query, requestOptions), "AniList")
         .then((items) => {
-          results.push(...normalizeMediaList(items, "miruro"));
+          results.push(...normalizeMediaList(items, "anilist"));
           return publish();
         })
     );
@@ -127,10 +127,11 @@ export const getMediaDetails = async (media, options = {}) => {
       canonicalProvider = "tmdb-tv";
       break;
 
+    case "anilist":
     case "miruro":
     case "anime-rapidapi":
       details = await getAnimeDetails(media.providerId, options);
-      canonicalProvider = "miruro";
+      canonicalProvider = "anilist";
       break;
 
     default:
@@ -142,11 +143,12 @@ export const getMediaDetails = async (media, options = {}) => {
   return {
     ...details,
     ...normalized,
-    // The route/playback ID remains the source ID. Anime additionally carries tmdbId
-    // for every displayed metadata field and all TMDB season lookups.
+    id: String(media.providerId),
     provider: canonicalProvider,
     providerId: String(media.providerId),
     tmdbId: details.tmdbId || (canonicalProvider.startsWith("tmdb-") ? String(details.id) : null),
+    anilistId: details.anilistId || (canonicalProvider === "anilist" ? String(details.id) : null),
+    miruroAnimeId: details.miruroAnimeId || (canonicalProvider === "anilist" ? String(media.providerId) : null),
     raw: details,
   };
 };

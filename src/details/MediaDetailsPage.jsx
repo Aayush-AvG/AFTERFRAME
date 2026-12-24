@@ -26,16 +26,34 @@ const tmdbImage = (path, size = "w500") =>
   path ? getTMDBImageUrl(path, size) : null;
 
 const getTitle = (media = {}) =>
-  media.title || media.name || media.original_title || media.original_name || "Untitled";
+  media.title?.english ||
+  media.title?.userPreferred ||
+  media.title?.romaji ||
+  (typeof media.title === "string" ? media.title : null) ||
+  media.name ||
+  media.original_title ||
+  media.original_name ||
+  "Untitled";
 
-const getPoster = (media = {}) => tmdbImage(media.poster_path, "w500");
+const getPoster = (media = {}) =>
+  media.poster ||
+  media.coverImage?.extraLarge ||
+  media.coverImage?.large ||
+  media.coverImage?.medium ||
+  tmdbImage(media.poster_path, "w500") ||
+  media.image?.original ||
+  media.image?.medium ||
+  null;
 
 const getBackdrop = (media = {}) =>
+  media.bannerImage ||
+  media.backdrop ||
   tmdbImage(media.backdrop_path, "original") ||
   tmdbImage(media.backdrops?.[0]?.file_path, "original") ||
   getPoster(media);
 
-const getOverview = (media = {}) => cleanText(media.overview || "");
+const getOverview = (media = {}) =>
+  cleanText(media.overview || media.description || media.summary || "");
 
 const getGenres = (media = {}) =>
   asArray(media.genres)
@@ -43,7 +61,7 @@ const getGenres = (media = {}) =>
     .filter(Boolean);
 
 const getYear = (media = {}) => {
-  const date = media.release_date || media.first_air_date;
+  const date = media.release_date || media.first_air_date || media.releaseDate || media.startDate?.year;
   return date ? String(date).slice(0, 4) : "";
 };
 
@@ -62,30 +80,79 @@ const getDisplayNames = (media = {}) => {
     catch { language = String(media.original_language).toUpperCase(); }
   }
 
-  const country = asArray(media.origin_country).map((code) => {
+  const countryCodes = [
+    ...asArray(media.origin_country),
+    ...(media.countryOfOrigin ? [media.countryOfOrigin] : []),
+  ];
+  const country = countryCodes.map((code) => {
     try { return regionNames?.of(code) || code; }
     catch { return code; }
   }).filter(Boolean).join(", ") || null;
 
+  if (!language && media.countryOfOrigin === "JP") language = "Japanese";
   return { country, language };
 };
 
 
-const getRating = (media = {}) =>
-  Number(media.vote_average) > 0
-    ? `${Number(media.vote_average).toFixed(1)} / 10`
-    : null;
+const getRating = (media = {}, category) => {
+  if (Number(media.vote_average) > 0) {
+    return `${Number(media.vote_average).toFixed(1)} / 10`;
+  }
+  if (category === "anime" && Number(media.averageScore) > 0) {
+    return `${Math.round(Number(media.averageScore))} / 100`;
+  }
+  return null;
+};
 
-const getPeople = (media) =>
-  asArray(media.cast).slice(0, 16).map((person) => ({
+const getPersonName = (person) =>
+  typeof person?.name === "string"
+    ? person.name
+    : person?.name?.full || person?.name?.userPreferred || person?.name?.native || "Unknown";
+
+const getPeople = (media, category) => {
+  if (category === "anime") {
+    return asArray(media.characters).slice(0, 24).map((person) => {
+      const voiceActors = asArray(person.voiceActors);
+      const japaneseVoiceActor = voiceActors.find((actor) =>
+        String(actor.language || actor.languageV2 || "").toUpperCase().includes("JAPANESE")
+      );
+      const englishVoiceActor = voiceActors.find((actor) =>
+        String(actor.language || actor.languageV2 || "").toUpperCase().includes("ENGLISH")
+      );
+      const voiceLabels = [
+        japaneseVoiceActor ? `JP · ${getPersonName(japaneseVoiceActor)}` : null,
+        englishVoiceActor ? `EN · ${getPersonName(englishVoiceActor)}` : null,
+      ].filter(Boolean);
+      return {
+        id: person.id,
+        name: getPersonName(person),
+        role: person.role || "Character",
+        image: person.image?.large || person.image?.medium || null,
+        secondary: voiceLabels.join(" / ") || person.role || "Character",
+      };
+    });
+  }
+
+  return asArray(media.cast).slice(0, 16).map((person) => ({
     id: person.id,
     name: person.name || "Unknown",
     role: person.character || person.roles?.map((role) => role.character).filter(Boolean).join(" / ") || "Cast",
     image: tmdbImage(person.profile_path, "w185"),
     secondary: person.character || person.roles?.map((role) => role.character).filter(Boolean).join(" / ") || "Cast",
   }));
+};
 
-const getCrew = (media) => {
+const getCrew = (media, category) => {
+  if (category === "anime") {
+    return asArray(media.staff).slice(0, 24).map((person) => ({
+      id: person.id,
+      name: getPersonName(person),
+      role: person.role || "Production staff",
+      image: person.image?.large || person.image?.medium || null,
+      secondary: person.role || "Production staff",
+    }));
+  }
+
   const entries = [
     ...asArray(media.directors).map((person) => ({ ...person, role: person.job || "Director" })),
     ...asArray(media.producers).map((person) => ({ ...person, role: person.job || "Producer" })),
@@ -123,13 +190,24 @@ const getTrailerUrl = (media) => {
 };
 
 const getEpisodeNumber = (episode, index) =>
-  episode.episode_number ?? index + 1;
+  episode.episode_number ?? episode.number ?? episode.episode ?? index + 1;
 
 const getEpisodeImage = (episode) =>
+  episode.image?.original ||
+  episode.image?.large ||
+  episode.image?.medium ||
+  episode.thumbnail ||
   tmdbImage(episode.still_path, "w300");
 
 const getRecommendationTitle = (item) =>
-  item.title || item.name || item.original_title || item.original_name || "Untitled";
+  item.title?.english ||
+  item.title?.userPreferred ||
+  item.title?.romaji ||
+  (typeof item.title === "string" ? item.title : null) ||
+  item.name ||
+  item.original_title ||
+  item.original_name ||
+  "Untitled";
 
 // --------------------------------------------------
 // UI COMPONENTS
@@ -260,8 +338,8 @@ const MediaDetailsPage = ({ category, id }) => {
   const [seasonError, setSeasonError] = useState("");
   const [showAllEpisodes, setShowAllEpisodes] = useState(false);
 
-  // Every title page gets its descriptive metadata from TMDB.
-  // Anime keeps its Miruro route ID only for matching episode/source IDs.
+  // TMDB owns films and live-action series. AniList owns anime metadata;
+  // Miruro contributes only provider-specific episode IDs for playback.
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
@@ -280,7 +358,7 @@ const MediaDetailsPage = ({ category, id }) => {
 
         const data =
           await getMediaDetails({
-            provider: category === "movie" ? "tmdb-movie" : category === "tv" ? "tmdb-tv" : "miruro",
+            provider: category === "movie" ? "tmdb-movie" : category === "tv" ? "tmdb-tv" : "anilist",
             providerId: id,
           }, { signal: controller.signal });
 
@@ -309,6 +387,7 @@ const MediaDetailsPage = ({ category, id }) => {
           episodes: [],
           totalEpisodes:
             data.number_of_episodes ||
+            (category === "anime" ? data.totalEpisodes || data.episodeCount : null) ||
             null,
         });
         setSelectedSeason(firstSeasonNumber);
@@ -330,10 +409,10 @@ const MediaDetailsPage = ({ category, id }) => {
     };
   }, [category, id]);
 
-  const isEpisodicTitle = category === "tv" || (category === "anime" && media?.media_type === "tv");
+  const isEpisodicTitle = category === "tv" || (category === "anime" && media?.media_type !== "movie");
 
   useEffect(() => {
-    if (!media || !isEpisodicTitle || !selectedSeason || !media.tmdbId) {
+    if (!media || category === "anime" || !isEpisodicTitle || !selectedSeason || !media.tmdbId) {
       setSeasonEpisodes([]);
       setSeasonError("");
       setSeasonLoading(false);
@@ -398,19 +477,19 @@ const MediaDetailsPage = ({ category, id }) => {
       active = false;
       controller.abort();
     };
-  }, [media, isEpisodicTitle, selectedSeason]);
+  }, [media, category, isEpisodicTitle, selectedSeason]);
 
-  const people = useMemo(() => media ? getPeople(media) : [], [media]);
-  const crew = useMemo(() => media ? getCrew(media) : [], [media]);
+  const people = useMemo(() => media ? getPeople(media, category) : [], [media, category]);
+  const crew = useMemo(() => media ? getCrew(media, category) : [], [media, category]);
 
   const seasons = useMemo(
     () => asArray(media?.seasons).filter((season) => season.season_number != null || season.number != null),
     [media]
   );
 
-  // Episode titles, stills, air dates and descriptions come from the selected TMDB season.
-  // Miruro contributes only its provider-specific episode IDs for the watch route.
-  const episodes = seasonEpisodes;
+  // Live-action episodes are loaded lazily from a TMDB season.
+  // Anime episode/provider IDs come from Miruro and stay separate from AniList metadata.
+  const episodes = category === "anime" ? asArray(media?.episodeGuide) : seasonEpisodes;
 
   const recommendations = useMemo(() => {
     return asArray(media?.recommendations)
@@ -419,9 +498,13 @@ const MediaDetailsPage = ({ category, id }) => {
         return {
           id: providerId,
           providerId,
-          category: entry.media_type || media.media_type || (media.format === "movie" ? "movie" : "tv"),
+          category: category === "anime"
+            ? "anime"
+            : entry.media_type || media.media_type || (media.format === "movie" ? "movie" : "tv"),
           title: getRecommendationTitle(entry),
-          poster: tmdbImage(entry.poster_path, "w342"),
+          poster: category === "anime"
+            ? entry.coverImage?.extraLarge || entry.coverImage?.large || entry.coverImage?.medium || null
+            : tmdbImage(entry.poster_path, "w342"),
         };
       })
       .filter((entry) => entry.id != null && entry.title !== "Untitled")
@@ -435,7 +518,6 @@ const MediaDetailsPage = ({ category, id }) => {
   if (error || !media) {
     return (
       <main className="af-details-error flex min-h-svh flex-col items-center justify-center bg-[#090909] px-6 text-center text-[#eee]">
-        <Eyebrow>AFTERFRAME / {category}</Eyebrow>
         <h1 className="mt-5 text-3xl font-semibold tracking-tight">
           This story isn't available.
         </h1>
@@ -470,10 +552,10 @@ const MediaDetailsPage = ({ category, id }) => {
   const overview = getOverview(media);
   const genres = getGenres(media);
   const year = getYear(media);
-  const rating = getRating(media);
+  const rating = getRating(media, category);
   const trailer = getTrailerUrl(media);
 
-  const episodeCount = media.number_of_episodes || media.totalEpisodes || null;
+  const episodeCount = media.number_of_episodes || media.totalEpisodes || media.episodeCount || null;
 
   const visibleEpisodes = episodes;
 
@@ -481,9 +563,9 @@ const MediaDetailsPage = ({ category, id }) => {
     ? visibleEpisodes
     : visibleEpisodes.slice(0, 12);
 
-  const studios = asArray(media.production_companies)
-    .map((studio) => typeof studio === "string" ? studio : studio?.name)
-    .filter(Boolean);
+  const studios = category === "anime"
+    ? asArray(media.studios).map((studio) => typeof studio === "string" ? studio : studio?.name).filter(Boolean)
+    : asArray(media.production_companies).map((studio) => typeof studio === "string" ? studio : studio?.name).filter(Boolean);
 
   const formatLabel =
     category === "anime"
@@ -494,9 +576,9 @@ const MediaDetailsPage = ({ category, id }) => {
         ? "FEATURE FILM"
         : "TELEVISION SERIES";
 
-  const runtime = media.runtime || media.episode_run_time?.[0] || null;
+  const runtime = media.runtime || media.duration || media.episode_run_time?.[0] || null;
 
-  const releaseDate = media.release_date || media.first_air_date || null;
+  const releaseDate = media.release_date || media.first_air_date || media.releaseDate || null;
 
   const movieStatus = String(media.status || "").toLowerCase();
   const hasFutureReleaseDate =
@@ -541,7 +623,6 @@ const MediaDetailsPage = ({ category, id }) => {
         <button type="button" onClick={() => navigate(category === "movie" ? "/movies" : category === "tv" ? "/tv" : "/anime")}>
           <span aria-hidden="true">←</span> Back to {category === "movie" ? "films" : category === "tv" ? "series" : "anime"}
         </button>
-        <span className="af-details-context-label">TITLE FILE / {category.toUpperCase()}</span>
         <button type="button" className="af-details-share" onClick={handleShare}>Share <span aria-hidden="true">↗</span></button>
       </div>
 
@@ -615,9 +696,7 @@ const MediaDetailsPage = ({ category, id }) => {
               {media.format && category === "anime" && (
                 <span>{String(media.format).replaceAll("_", " ")}</span>
               )}
-              {category === "anime" && (
-                <span className="text-white/40">TMDB METADATA · MIRURO WATCH MATCHING</span>
-              )}
+             
             </div>
 
             {genres.length > 0 && (
@@ -714,7 +793,11 @@ const MediaDetailsPage = ({ category, id }) => {
         {/* CAST / CHARACTERS */}
         {people.length > 0 && (
           <section>
-            <SectionHeading eyebrow="The performers" title="Cast" count={`${people.length} SHOWN`} />
+            <SectionHeading
+            eyebrow={category === "anime" ? "The characters" : "The performers"}
+            title={category === "anime" ? "Characters & voice cast" : "Cast"}
+            count={`${people.length} SHOWN`}
+          />
             <div className="grid grid-cols-3 gap-x-4 gap-y-8 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
               {people.map((person, index) => (
                 <PersonCard
@@ -730,8 +813,8 @@ const MediaDetailsPage = ({ category, id }) => {
         {crew.length > 0 && (
           <section>
             <SectionHeading
-              eyebrow="Behind the scenes"
-              title="Directors & crew"
+              eyebrow={category === "anime" ? "Behind the animation" : "Behind the scenes"}
+              title={category === "anime" ? "Production staff" : "Directors & crew"}
               count={`${crew.length} SHOWN`}
             />
             <div className="grid grid-cols-3 gap-x-4 gap-y-8 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
@@ -750,7 +833,7 @@ const MediaDetailsPage = ({ category, id }) => {
           <section>
             <SectionHeading
               eyebrow="Continue the story"
-              title="Seasons & episodes"
+              title={category === "anime" ? "Episode guide" : "Seasons & episodes"}
               count={seasonLoading ? "LOADING" : `${episodes.length} LISTED`}
             />
 
@@ -839,7 +922,11 @@ const MediaDetailsPage = ({ category, id }) => {
 
               {displayedEpisodes.length === 0 && (
                 <p className="py-10 text-sm text-[#88837b]">
-                  {seasonLoading ? "Loading this season…" : "TMDB has not listed episodes for this season yet."}
+                  {seasonLoading
+                    ? "Loading this season…"
+                    : category === "anime"
+                      ? "Miruro has not returned an episode list for this title yet."
+                      : "TMDB has not listed episodes for this season yet."}
                 </p>
               )}
             </div>
@@ -877,18 +964,7 @@ const MediaDetailsPage = ({ category, id }) => {
           </section>
         )}
 
-        {/* FOOTER */}
-        <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-7">
-          <p className="font-mono text-[8px] uppercase tracking-[.22em] text-[#625d56]">
-            AFTERFRAME · A story worth staying for
-          </p>
-          <button
-            onClick={() => navigate("/")}
-            className="font-mono text-[8px] uppercase tracking-[.2em] text-[#827c73] transition hover:text-white"
-          >
-            Back to discovery ↑
-          </button>
-        </footer>
+       
       </div>
     </main>
   );

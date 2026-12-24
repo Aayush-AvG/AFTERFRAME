@@ -176,7 +176,6 @@ const App = () => {
     ) : (
       <main className="af-state-page">
         <div>
-          <p className="font-mono text-[9px] uppercase tracking-[.3em] text-[#77716a]">AFTERFRAME / PLAYER</p>
           <h1 className="mt-4 text-3xl font-semibold">This media type isn't supported yet.</h1>
           <button onClick={() => navigate("/")} className="mt-8 border border-white/25 px-5 py-3 font-mono text-[10px] uppercase tracking-widest">Return home</button>
         </div>

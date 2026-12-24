@@ -12,10 +12,12 @@ const [
   { default: healthRoutes },
   { default: animeRoutes },
   { default: tmdbRoutes },
+  { default: anilistRoutes },
 ] = await Promise.all([
   import("./routes/health.routes.js"),
   import("./routes/anime.routes.js"),
   import("./routes/tmdb.routes.js"),
+  import("./routes/anilist.routes.js"),
 ]);
 
 const app = express();
@@ -88,6 +90,7 @@ app.get("/", (_req, res) => {
 app.use("/api/health", healthRoutes);
 app.use("/api/anime", animeRoutes);
 app.use("/api/tmdb", tmdbRoutes);
+app.use("/api/anilist", anilistRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: "API route not found.", path: req.path });

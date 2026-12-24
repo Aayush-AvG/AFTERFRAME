@@ -140,7 +140,7 @@ export function AfterframeLoadingScene({
           <i />
           <b />
         </div>
-        <p className="af-loader-overline">AFTERFRAME / THE PROJECTION ROOM</p>
+        
         <h2>{label}</h2>
         <p className="af-loader-detail">{detail}</p>
       </div>
@@ -164,14 +164,13 @@ export function AfterframeNotFoundPage({ onHome }) {
       />
       <div className="af-not-found-shade" aria-hidden="true" />
       <div className="af-not-found-content">
-        <p className="af-not-found-kicker">AFTERFRAME / MISPLACED FRAME</p>
         <p className="af-not-found-number">404</p>
         <h1>This frame <em>doesn't exist.</em></h1>
         <p className="af-not-found-copy">
           The story took a turn. This address didn't make the final cut.
         </p>
         <button type="button" onClick={onHome || (() => navigate("/"))}>
-          Return to the archive <span aria-hidden="true">↗</span>
+          Return <span aria-hidden="true">↗</span>
         </button>
       </div>
       <span className="af-not-found-signature" aria-hidden="true">A.F. / OUT OF FRAME</span>

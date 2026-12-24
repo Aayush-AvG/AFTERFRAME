@@ -21,14 +21,11 @@ export const classifyMedia = (item, provider) => {
   const source = provider || item.provider || item.source;
   const providerId = item.providerId ?? item.id;
 
-  if (
-    ["miruro", "anime-rapidapi", "anime-streaming-rapidapi"].includes(source) ||
-    item.category === "anime"
-  ) {
+  if (item.category === "anime" || ["anilist", "miruro", "anime-rapidapi", "anime-streaming-rapidapi"].includes(source)) {
     return {
       category: "anime",
-      format: String(item.format || "tv").toLowerCase() === "movie" ? "movie" : "tv",
-      provider: "miruro",
+      format: String(item.format || "tv").toLowerCase(),
+      provider: "anilist",
       providerId,
     };
   }

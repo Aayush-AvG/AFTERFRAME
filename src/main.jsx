@@ -4,8 +4,9 @@ import { createRoot } from "react-dom/client";
 import "@fontsource-variable/space-grotesk";
 import "@fontsource-variable/manrope";
 import "@fontsource-variable/geist-mono";
-import "@fontsource/instrument-serif/400.css";
 import "@fontsource/protest-revolution";
+import "@fontsource-variable/newsreader";
+import "@fontsource-variable/ibm-plex-sans";
 
 import "./index.css";
 import "./styles/afterframe-atelier.css";

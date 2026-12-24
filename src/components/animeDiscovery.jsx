@@ -51,7 +51,6 @@ const AnimeDiscovery = () => {
     <section className="bg-[#090909] px-5 py-16 text-[#eee] sm:px-10 sm:py-20">
       <div className="mx-auto max-w-7xl space-y-16">
         <div className="flex items-end justify-between gap-4 border-b border-white/10 pb-5">
-          <div><p className="font-light text-[12px] uppercase tracking-[.3em] text-[#77716a]">AFTERFRAME / ANIME</p><h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Stories beyond the frame.</h2></div>
           <span className="font-light text-[12px] tracking-widest text-white/35">MIRURO</span>
         </div>
 

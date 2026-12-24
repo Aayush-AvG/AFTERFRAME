@@ -1,6 +1,4 @@
-/* AFTERFRAME / HOME FIXES
-   Explicitly neutralizes the legacy left-rail rules in index.css.
-   The original seven genre artworks and V offsets remain untouched. */
+
 
 :root {
   --af-topbar-height: 76px;

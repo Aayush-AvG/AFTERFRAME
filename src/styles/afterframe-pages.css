@@ -1,12 +1,11 @@
-/* AFTERFRAME / ROUTE DESIGN SYSTEM
-   Shared visual language for catalogue, title files, discovery and playback.
-   This file is imported after the original styles and the accepted home pass. */
 
 :root {
   --af-control-shape: 16px 5px 16px 5px;
   --af-card-shape: 22px 7px 22px 7px;
-  --af-display: "Instrument Serif", Georgia, serif;
-  --af-interface: "Manrope", Arial, sans-serif;
+  --af-display: "Newsreader Variable", "Newsreader", Georgia, serif;
+  --af-interface: "IBM Plex Sans Variable", "IBM Plex Sans", Arial, sans-serif;
+
+  --af-reading: "Newsreader Variable", "Newsreader", Georgia, serif;
 }
 
 html[data-theme="light"] {
