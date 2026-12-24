@@ -1,0 +1,385 @@
+/* =========================================================
+   AFTERFRAME — TYPOGRAPHY & HOMEPAGE REFINEMENT
+   Batch 01
+   ========================================================= */
+
+:root {
+  --font-sans: "Manrope", sans-serif;
+  --font-display: "Space Grotesk", sans-serif;
+  --font-body: "Manrope", sans-serif;
+  --font-editorial: "Instrument Serif", Georgia, serif;
+  --font-mono: "Geist Mono", monospace;
+  --font-brush: "Yuji Mai", "Instrument Serif", Georgia, serif;
+
+  --af-ink: #080807;
+  --af-paper: #eeeae3;
+  --af-paper-muted: #aaa39a;
+  --af-copper: #bd8e6b;
+  --af-copper-muted: rgba(189, 142, 107, 0.58);
+}
+
+/* Keep the existing typography system, now backed by loaded fonts. */
+html,
+body {
+  font-family: var(--font-body);
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+/* =========================================================
+   HOMEPAGE ATMOSPHERE
+   ========================================================= */
+
+.af-landing-page {
+  isolation: isolate;
+  background-color: var(--af-ink);
+  background-image:
+    radial-gradient(
+      ellipse at 50% 37%,
+      rgba(174, 122, 87, 0.065),
+      transparent 44%
+    ),
+    linear-gradient(180deg, #0b0a09 0%, #080807 100%);
+  color: var(--af-paper);
+}
+
+/* =========================================================
+   WORDMARK
+   ========================================================= */
+
+.af-landing-header {
+  width: 100%;
+  margin-bottom: clamp(20px, 2.5vh, 32px);
+}
+
+.af-landing-wordmark {
+  margin: 0;
+  color: #f0ece5;
+  font-family: var(--font-display);
+  font-size: clamp(25px, 3.15vw, 42px);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0.245em;
+  text-indent: 0.245em;
+  text-shadow: 0 2px 22px rgba(238, 234, 227, 0.06);
+}
+
+.af-landing-tagline {
+  margin: 11px 0 0;
+  color: #8e8880;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0.27em;
+  text-transform: uppercase;
+}
+
+/* =========================================================
+   HOMEPAGE SEARCH
+   ========================================================= */
+
+.af-landing-search input {
+  min-height: 43px;
+  border: 0;
+  border-bottom: 1px solid rgba(238, 234, 227, 0.24);
+  border-radius: 0;
+  background: transparent;
+  color: var(--af-paper);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.09em;
+  transition: border-color 220ms ease;
+}
+
+.af-landing-search input::placeholder {
+  color: #777169;
+  opacity: 1;
+}
+
+.af-landing-search input:focus {
+  border-bottom-color: var(--af-copper);
+  outline: none;
+}
+
+.af-landing-search > span {
+  color: var(--af-copper-muted);
+  font-size: 18px;
+}
+
+/* =========================================================
+   SEVEN-GENRE V COMPOSITION
+   IMPORTANT:
+   The original .panel:nth-child() lift values remain untouched.
+   Panel order and transforms are part of AFTERFRAME's identity.
+   ========================================================= */
+
+.af-genre-panel {
+  isolation: isolate;
+  background-color: #11100f;
+  border-right-color: rgba(238, 234, 227, 0.12);
+  cursor: pointer;
+}
+
+.af-genre-panel:focus-visible {
+  outline: 2px solid var(--af-copper);
+  outline-offset: -5px;
+}
+
+.af-panel-index {
+  color: rgba(238, 234, 227, 0.63);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 400;
+  letter-spacing: 0.19em;
+}
+
+.af-panel-copy {
+  color: var(--af-paper);
+}
+
+.af-panel-rule {
+  height: 1px;
+  width: 28px;
+  background: rgba(238, 234, 227, 0.68);
+}
+
+.af-panel-mood {
+  margin: 0 0 9px;
+  color: rgba(238, 234, 227, 0.68);
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.af-panel-title {
+  margin: 0;
+  color: #f2eee7;
+  font-family: var(--font-display);
+  font-size: clamp(19px, 1.9vw, 27px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.26);
+}
+
+.af-panel-featured {
+  max-width: 180px;
+  margin: 9px 0 0;
+  color: rgba(238, 234, 227, 0.68);
+  font-family: var(--font-body);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: 0.005em;
+}
+
+/* =========================================================
+   ANIME — BRUSH-INSPIRED ENGLISH TYPOGRAPHY
+   ========================================================= */
+
+.panel--anime .af-panel-title {
+  font-family: var(--font-brush);
+  font-size: clamp(27px, 2.35vw, 36px);
+  font-weight: 400;
+  line-height: 1.04;
+  letter-spacing: 0.015em;
+}
+
+.af-panel-brush {
+  display: block;
+  width: 43px;
+  height: 4px;
+  margin-top: 7px;
+  margin-bottom: 2px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--af-copper),
+    rgba(189, 142, 107, 0.65) 68%,
+    transparent
+  );
+  clip-path: polygon(
+    0 42%,
+    12% 25%,
+    31% 34%,
+    54% 9%,
+    78% 25%,
+    100% 17%,
+    92% 65%,
+    71% 58%,
+    43% 91%,
+    17% 70%,
+    3% 88%
+  );
+  opacity: 0.85;
+  transform: rotate(-1.5deg);
+  transform-origin: left center;
+}
+
+.panel--anime:hover .af-panel-brush,
+.panel--anime:focus-visible .af-panel-brush {
+  width: 58px;
+  opacity: 1;
+  transition: width 350ms ease, opacity 350ms ease;
+}
+
+/* =========================================================
+   CATALOGUE TYPOGRAPHY
+   ========================================================= */
+
+/* Film titles get a more editorial treatment. */
+.af-hero-copy h1 {
+  font-family: var(--font-editorial), Georgia, serif;
+  font-size: clamp(42px, 5.5vw, 78px);
+  font-weight: 400;
+  line-height: 0.98;
+  letter-spacing: -0.025em;
+}
+
+/* Anime collection headings retain English wording. */
+.af-anime-catalog .af-catalog-intro h1,
+.af-anime-catalog .af-row-heading h2 {
+  font-family: var(--font-brush);
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: 0.012em;
+}
+
+.af-anime-catalog .af-catalog-intro h1 {
+  font-size: clamp(48px, 6.3vw, 82px);
+}
+
+.af-anime-catalog .af-row-heading h2 {
+  font-size: clamp(24px, 2.65vw, 33px);
+}
+
+/* A restrained brush mark anchors anime section headings. */
+.af-anime-catalog .af-catalog-intro h1::after,
+.af-anime-catalog .af-row-heading h2::after {
+  content: "";
+  display: block;
+  width: 51px;
+  height: 4px;
+  margin-top: 9px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--af-copper),
+    rgba(189, 142, 107, 0.52) 72%,
+    transparent
+  );
+  clip-path: polygon(
+    0 40%,
+    17% 20%,
+    35% 37%,
+    58% 4%,
+    78% 25%,
+    100% 15%,
+    93% 67%,
+    70% 58%,
+    45% 92%,
+    16% 68%,
+    3% 86%
+  );
+  transform: rotate(-1.5deg);
+  transform-origin: left center;
+}
+
+.af-anime-catalog .af-row-heading h2::after {
+  width: 36px;
+  height: 3px;
+  margin-top: 7px;
+}
+
+.af-card-title {
+  font-family: var(--font-body);
+  font-weight: 500;
+  letter-spacing: 0.005em;
+}
+
+/* =========================================================
+   NAVIGATION & CONTROL TYPOGRAPHY
+   ========================================================= */
+
+.af-wordmark {
+  font-family: var(--font-display);
+  letter-spacing: 0.19em;
+}
+
+.af-nav-link,
+.af-search-icon,
+.af-mobile-nav-link {
+  font-family: var(--font-mono);
+}
+
+.af-primary-action {
+  font-family: var(--font-body);
+  font-weight: 650;
+  letter-spacing: 0.015em;
+}
+
+/* =========================================================
+   RESPONSIVE REFINEMENTS
+   ========================================================= */
+
+@media (max-width: 767px) {
+  .af-landing-header {
+    margin-bottom: 18px;
+  }
+
+  .af-landing-wordmark {
+    font-size: clamp(23px, 6.2vw, 31px);
+    letter-spacing: 0.19em;
+    text-indent: 0.19em;
+  }
+
+  .af-landing-tagline {
+    margin-top: 9px;
+    font-size: 8px;
+    letter-spacing: 0.19em;
+  }
+
+  .af-panel-title {
+    font-size: clamp(22px, 6vw, 30px);
+  }
+
+  .panel--anime .af-panel-title {
+    font-size: clamp(31px, 8vw, 39px);
+  }
+
+  .af-panel-featured {
+    font-size: 11px;
+  }
+
+  .af-anime-catalog .af-catalog-intro h1 {
+    font-size: clamp(47px, 13vw, 64px);
+  }
+
+  .af-anime-catalog .af-row-heading h2 {
+    font-size: clamp(25px, 7vw, 31px);
+  }
+
+  .af-hero-copy h1 {
+    font-size: clamp(40px, 11vw, 54px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel--anime:hover .af-panel-brush,
+  .panel--anime:focus-visible .af-panel-brush {
+    transition: none;
+  }
+}
+
+.af-panel-brush {
+  transition: width 350ms ease, opacity 350ms ease;
+}

@@ -1,8 +1,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { getMediaDetails } from "@/services/media_router";
-import { getTMDBImageUrl } from "@/services/tmdb";
-import { getMediaPath, getWatchPath, navigate } from "@/utils/navigation";
+import { getTMDBImageUrl, getTMDBSeasonDetails } from "@/services/tmdb";
+import { getMediaPath, navigate } from "@/utils/navigation";
+import { AfterframeLoadingScene } from "@/components/AfterframeMediaScenes";
 
 // --------------------------------------------------
 // DATA HELPERS
@@ -24,40 +25,17 @@ const cleanText = (value = "") =>
 const tmdbImage = (path, size = "w500") =>
   path ? getTMDBImageUrl(path, size) : null;
 
-const getTitle = (media = {}) => {
-  const title = media.title;
+const getTitle = (media = {}) =>
+  media.title || media.name || media.original_title || media.original_name || "Untitled";
 
-  return (
-    title?.english ||
-    title?.userPreferred ||
-    title?.romaji ||
-    (typeof title === "string" ? title : null) ||
-    media.name ||
-    media.original_title ||
-    media.original_name ||
-    "Untitled"
-  );
-};
-
-const getPoster = (media = {}) =>
-  media.coverImage?.extraLarge ||
-  media.coverImage?.large ||
-  media.coverImage?.medium ||
-  media.poster ||
-  media.image?.original ||
-  media.image?.medium ||
-  tmdbImage(media.poster_path) ||
-  null;
+const getPoster = (media = {}) => tmdbImage(media.poster_path, "w500");
 
 const getBackdrop = (media = {}) =>
-  media.bannerImage ||
-  media.backdrop ||
   tmdbImage(media.backdrop_path, "original") ||
   tmdbImage(media.backdrops?.[0]?.file_path, "original") ||
   getPoster(media);
 
-const getOverview = (media = {}) =>
-  cleanText(media.overview || media.description || media.summary || "");
+const getOverview = (media = {}) => cleanText(media.overview || "");
 
 const getGenres = (media = {}) =>
   asArray(media.genres)
@@ -65,111 +43,61 @@ const getGenres = (media = {}) =>
     .filter(Boolean);
 
 const getYear = (media = {}) => {
-  const date =
-    media.release_date ||
-    media.first_air_date ||
-    media.premiered ||
-    media.aired ||
-    media.releaseDate ||
-    media.startDate?.year;
-
+  const date = media.release_date || media.first_air_date;
   return date ? String(date).slice(0, 4) : "";
 };
 
-const getRating = (media = {}) => {
-  if (Number(media.vote_average) > 0) {
-    return `${Number(media.vote_average).toFixed(1)} / 10`;
+const getDisplayNames = (media = {}) => {
+  const locale = typeof navigator !== "undefined" ? navigator.language || "en" : "en";
+  const languageNames = typeof Intl !== "undefined" && Intl.DisplayNames
+    ? new Intl.DisplayNames([locale], { type: "language" })
+    : null;
+  const regionNames = typeof Intl !== "undefined" && Intl.DisplayNames
+    ? new Intl.DisplayNames([locale], { type: "region" })
+    : null;
+
+  let language = null;
+  if (media.original_language) {
+    try { language = languageNames?.of(media.original_language) || media.original_language.toUpperCase(); }
+    catch { language = String(media.original_language).toUpperCase(); }
   }
 
-  if (Number(media.averageScore) > 0) {
-    return `${Math.round(media.averageScore)} / 100`;
-  }
+  const country = asArray(media.origin_country).map((code) => {
+    try { return regionNames?.of(code) || code; }
+    catch { return code; }
+  }).filter(Boolean).join(", ") || null;
 
-  if (Number(media.rating) > 0) {
-    return `${Number(media.rating).toFixed(1)} / 10`;
-  }
-
-  if (Number(media.rating?.average) > 0) {
-    return `${Number(media.rating.average).toFixed(1)} / 10`;
-  }
-
-  return null;
+  return { country, language };
 };
 
-const getPersonName = (person) =>
-  typeof person?.name === "string"
-    ? person.name
-    : person?.name?.full ||
-      person?.name?.userPreferred ||
-      "Unknown";
 
-const getPeople = (media, category) => {
-  if (category === "anime") {
-    return asArray(media.characters).slice(0, 16).map((person) => ({
-      id: person.id,
-      name: getPersonName(person),
-      role: person.role || "Character",
-      image:
-        person.image?.large ||
-        person.image?.medium ||
-        person.image?.original ||
-        null,
-      secondary: person.voiceActors?.[0]?.name?.full
-        ? `${person.voiceActors[0].language || "Voice"} VA · ${person.voiceActors[0].name.full}`
-        : person.role || "Character",
-    }));
-  }
+const getRating = (media = {}) =>
+  Number(media.vote_average) > 0
+    ? `${Number(media.vote_average).toFixed(1)} / 10`
+    : null;
 
-  return asArray(media.cast).slice(0, 16).map((person) => ({
+const getPeople = (media) =>
+  asArray(media.cast).slice(0, 16).map((person) => ({
     id: person.id,
     name: person.name || "Unknown",
-    role: person.character?.name || person.character || person.type || "Cast",
-    image:
-      tmdbImage(person.profile_path, "w185") ||
-      person.image?.medium ||
-      person.image?.original ||
-      null,
-    secondary:
-      person.character?.name || person.character || person.type || "Cast",
+    role: person.character || person.roles?.map((role) => role.character).filter(Boolean).join(" / ") || "Cast",
+    image: tmdbImage(person.profile_path, "w185"),
+    secondary: person.character || person.roles?.map((role) => role.character).filter(Boolean).join(" / ") || "Cast",
   }));
-};
 
-const getCrew = (media, category) => {
-  const entries = category === "anime"
-    ? [
-        ...asArray(media.staff),
-        ...asArray(media.producers),
-      ].map((person) => ({
-        id: person.id,
-        name: getPersonName(person),
-        role: person.role || person.type || "Staff",
-        image: person.image?.large || person.image?.medium || null,
-      }))
-    : [
-      ...asArray(media.directors).map((person) => ({
-        ...person,
-        role: person.job || "Director",
-      })),
-      ...asArray(media.producers).map((person) => ({
-        ...person,
-        role: person.job || "Producer",
-      })),
-      ...asArray(media.writers).map((person) => ({
-        ...person,
-        role: person.job || "Writer",
-      })),
-      ...asArray(media.creators).map((person) => ({
-        ...person,
-        role: "Creator",
-      })),
-      ...asArray(media.crew).map((entry) => ({
-        ...entry.person,
-        role: entry.type || "Crew",
-      })),
-    ];
+const getCrew = (media) => {
+  const entries = [
+    ...asArray(media.directors).map((person) => ({ ...person, role: person.job || "Director" })),
+    ...asArray(media.producers).map((person) => ({ ...person, role: person.job || "Producer" })),
+    ...asArray(media.writers).map((person) => ({ ...person, role: person.job || "Writer" })),
+    ...asArray(media.creators).map((person) => ({ ...person, role: "Creator" })),
+    ...asArray(media.crew).map((entry) => ({
+      ...(entry.person || entry),
+      role: entry.job || entry.type || entry.department || "Crew",
+    })),
+  ];
 
   const seen = new Set();
-
   return entries
     .filter((person) => {
       const key = person.id || person.name;
@@ -182,72 +110,39 @@ const getCrew = (media, category) => {
       id: person.id,
       name: person.name || "Unknown",
       role: person.role || "Crew",
-      image:
-        person.image?.medium ||
-        person.image?.original ||
-        (typeof person.image === "string" ? person.image : null) ||
-        tmdbImage(person.profile_path, "w185"),
+      image: tmdbImage(person.profile_path, "w185"),
       secondary: person.role || "Crew",
     }));
 };
 
 const getTrailerUrl = (media) => {
-  const trailer = media.trailer;
-
-  if (typeof trailer === "string" && trailer.startsWith("http")) {
-    return trailer;
-  }
-
-  if (
-    trailer?.site?.toLowerCase() === "youtube" &&
-    (trailer.id || trailer.key)
-  ) {
-    return `https://www.youtube.com/watch?v=${trailer.id || trailer.key}`;
-  }
-
-  if (trailer?.url) return trailer.url;
-
   const video = asArray(media.videos).find(
-    (item) =>
-      item.key &&
-      item.site?.toLowerCase() === "youtube" &&
-      /trailer/i.test(item.type || "")
+    (item) => item.key && item.site?.toLowerCase() === "youtube" && /trailer/i.test(item.type || "")
   );
-
-  return video
-    ? `https://www.youtube.com/watch?v=${video.key}`
-    : null;
+  return video ? `https://www.youtube.com/watch?v=${video.key}` : null;
 };
 
 const getEpisodeNumber = (episode, index) =>
-  episode.number ?? episode.episode ?? episode.order ?? index + 1;
+  episode.episode_number ?? index + 1;
 
 const getEpisodeImage = (episode) =>
-  episode.image?.original ||
-  episode.image?.large ||
-  episode.image?.medium ||
   tmdbImage(episode.still_path, "w300");
 
 const getRecommendationTitle = (item) =>
-  item.title?.english ||
-  item.title?.romaji ||
-  item.title?.userPreferred ||
-  (typeof item.title === "string" ? item.title : null) ||
-  item.name ||
-  "Untitled";
+  item.title || item.name || item.original_title || item.original_name || "Untitled";
 
 // --------------------------------------------------
 // UI COMPONENTS
 // --------------------------------------------------
 
 const Eyebrow = ({ children }) => (
-  <p className="font-light text-[12px] uppercase tracking-[.28em] text-[#827c73]">
+  <p className="font-mono text-[9px] uppercase tracking-[.28em] text-[#827c73]">
     {children}
   </p>
 );
 
 const SectionHeading = ({ eyebrow, title, count }) => (
-  <div className="mb-7 flex items-end justify-between gap-4">
+  <div className="af-detail-section-heading mb-7 flex items-end justify-between gap-4">
     <div>
       <Eyebrow>{eyebrow}</Eyebrow>
       <h2 className="mt-2 text-2xl font-semibold tracking-[-.045em] text-[#eeeae3] sm:text-3xl">
@@ -255,7 +150,7 @@ const SectionHeading = ({ eyebrow, title, count }) => (
       </h2>
     </div>
     {count != null && (
-      <span className="pb-1 font-light text-[12px] tracking-widest text-[#77716a]">
+      <span className="pb-1 font-mono text-[9px] tracking-widest text-[#77716a]">
         {count}
       </span>
     )}
@@ -263,8 +158,8 @@ const SectionHeading = ({ eyebrow, title, count }) => (
 );
 
 const PersonCard = ({ person }) => (
-  <article className="min-w-0">
-    <div className="aspect-[3/4] overflow-hidden rounded-sm bg-[#1d1d1b]">
+  <article className="af-person-card min-w-0">
+    <div className="af-person-art aspect-[3/4] overflow-hidden rounded-sm bg-[#1d1d1b]">
       {person.image ? (
         <img
           src={person.image}
@@ -273,23 +168,23 @@ const PersonCard = ({ person }) => (
           className="h-full w-full object-cover transition duration-500 hover:scale-[1.04]"
         />
       ) : (
-        <div className="flex h-full items-center justify-center font-light text-[12px] tracking-widest text-[#777]">
+        <div className="flex h-full items-center justify-center font-mono text-[9px] tracking-widest text-[#777]">
           NO IMAGE
         </div>
       )}
     </div>
-    <p className="mt-3 truncate text-xs font-medium text-[#e8e5df]">
+    <p className="af-person-name mt-3 truncate text-xs font-medium text-[#e8e5df]">
       {person.name}
     </p>
-    <p className="mt-1 line-clamp-2 text-[10px] leading-relaxed text-[#77716a]">
+    <p className="af-person-role mt-1 line-clamp-2 text-[10px] leading-relaxed text-[#77716a]">
       {person.secondary || person.role}
     </p>
   </article>
 );
 
 const PosterCard = ({ item, onClick }) => (
-  <button onClick={onClick} className="group min-w-0 text-left">
-    <div className="relative aspect-[2/3] overflow-hidden rounded-sm bg-[#1d1d1b]">
+  <button onClick={onClick} className="af-related-card group min-w-0 text-left">
+    <div className="af-related-art relative aspect-[2/3] overflow-hidden rounded-sm bg-[#1d1d1b]">
       {item.poster ? (
         <img
           src={item.poster}
@@ -298,7 +193,7 @@ const PosterCard = ({ item, onClick }) => (
           className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.045] group-hover:opacity-70"
         />
       ) : (
-        <div className="flex h-full items-center justify-center font-light text-[12px] text-[#777]">
+        <div className="flex h-full items-center justify-center font-mono text-[9px] text-[#777]">
           NO POSTER
         </div>
       )}
@@ -308,7 +203,7 @@ const PosterCard = ({ item, onClick }) => (
       {item.title}
     </p>
     {item.subtitle && (
-      <p className="mt-1 font-light text-[8px] uppercase tracking-widest text-[#77716a]">
+      <p className="mt-1 font-mono text-[8px] uppercase tracking-widest text-[#77716a]">
         {item.subtitle}
       </p>
     )}
@@ -316,20 +211,37 @@ const PosterCard = ({ item, onClick }) => (
 );
 
 const LoadingPage = () => (
-  <main className="min-h-svh bg-[#090909] px-5 py-8 text-[#eee] sm:px-10">
-    <div className="mx-auto max-w-7xl animate-pulse">
-      <div className="mb-8 h-5 w-32 rounded bg-white/10" />
-      <div className="grid min-h-[65svh] gap-8 md:grid-cols-[240px_1fr] md:items-end">
-        <div className="hidden aspect-[2/3] rounded-sm bg-white/5 md:block" />
-        <div className="space-y-5 pb-8">
+  <main className="af-details-loading" aria-busy="true" role="status">
+    <AfterframeLoadingScene
+      variant="detail"
+      className="af-details-loading-scene"
+      label="Opening the title file"
+      detail="Gathering the artwork, credits and story notes."
+    />
+    <div className="af-details-loading-shell mx-auto max-w-7xl">
+      <div className="af-details-skeleton-topline">
+        <div className="h-5 w-32 rounded bg-white/10" />
+        <div className="h-5 w-20 rounded bg-white/10" />
+      </div>
+      <div className="af-details-skeleton-hero grid gap-8 md:grid-cols-[240px_minmax(0,1fr)] md:items-end">
+        <div className="af-details-skeleton-poster aspect-[2/3] rounded-sm bg-white/5" />
+        <div className="af-details-skeleton-copy space-y-5 pb-8">
           <div className="h-3 w-28 rounded bg-white/10" />
-          <div className="h-16 w-3/4 rounded bg-white/10" />
+          <div className="h-14 w-3/4 rounded bg-white/10" />
           <div className="h-4 w-2/3 rounded bg-white/5" />
           <div className="h-12 w-40 rounded bg-white/10" />
         </div>
       </div>
-      <div className="mt-12 h-8 w-2/5 rounded bg-white/10" />
-      <div className="mt-5 h-24 rounded bg-white/5" />
+      <div className="af-details-skeleton-content">
+        <div className="h-8 w-2/5 rounded bg-white/10" />
+        <div className="mt-5 h-24 rounded bg-white/5" />
+        <div className="mt-10 h-8 w-1/3 rounded bg-white/10" />
+        <div className="mt-5 grid grid-cols-3 gap-4">
+          <div className="h-32 rounded bg-white/5" />
+          <div className="h-32 rounded bg-white/5" />
+          <div className="h-32 rounded bg-white/5" />
+        </div>
+      </div>
     </div>
   </main>
 );
@@ -338,83 +250,167 @@ const LoadingPage = () => (
 // MAIN PAGE
 // --------------------------------------------------
 
-const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch }) => {
+const MediaDetailsPage = ({ category, id }) => {
   const [media, setMedia] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [selectedSeason, setSelectedSeason] = useState("all");
+  const [selectedSeason, setSelectedSeason] = useState("");
+  const [seasonEpisodes, setSeasonEpisodes] = useState([]);
+  const [seasonLoading, setSeasonLoading] = useState(false);
+  const [seasonError, setSeasonError] = useState("");
   const [showAllEpisodes, setShowAllEpisodes] = useState(false);
 
-  // Every title now follows one provider-aware path. The AbortController cancels
-  // requests when navigation changes instead of merely ignoring late responses.
+  // Every title page gets its descriptive metadata from TMDB.
+  // Anime keeps its Miruro route ID only for matching episode/source IDs.
   useEffect(() => {
     const controller = new AbortController();
+    let active = true;
 
     const loadDetails = async () => {
       setLoading(true);
       setError("");
       setMedia(null);
-      setSelectedSeason("all");
+      setSelectedSeason("");
+      setSeasonEpisodes([]);
+      setSeasonError("");
       setShowAllEpisodes(false);
 
       try {
         if (!id) throw new Error("No media ID was provided.");
-        const provider = routeProvider || (category === "movie" ? "tmdb" : category === "anime" ? "miruro" : "tvmaze");
-        const data = await getMediaDetails({
-          provider,
-          providerId: id,
-          category,
-          signal: controller.signal,
-        });
 
-        if (controller.signal.aborted) return;
-        if (!data || typeof data !== "object") throw new Error("The provider returned an invalid title.");
+        const data =
+          await getMediaDetails({
+            provider: category === "movie" ? "tmdb-movie" : category === "tv" ? "tmdb-tv" : "miruro",
+            providerId: id,
+          }, { signal: controller.signal });
 
-        const episodes = asArray(data.episodes);
+        if (!active) return;
+
+        if (!data || typeof data !== "object") {
+          throw new Error("The provider returned an invalid title.");
+        }
+
+        const episodeGuide = asArray(data.episodeGuide);
+        const seasons = asArray(data.seasons);
+        const firstSeason = seasons
+          .filter((season) => Number.isInteger(Number(season.season_number ?? season.number)))
+          .sort((a, b) => Number(a.season_number ?? a.number) - Number(b.season_number ?? b.number))
+          .find((season) => Number(season.season_number ?? season.number) > 0)
+          || seasons.find((season) => Number.isInteger(Number(season.season_number ?? season.number)));
+        const firstSeasonNumber = firstSeason ? String(firstSeason.season_number ?? firstSeason.number) : "";
+
         setMedia({
           ...data,
           id: String(data.id ?? id),
-          provider: data.provider || provider,
+          tmdbId: String(data.tmdbId || data.sourceId || (category !== "anime" ? data.id : "") || ""),
           providerId: String(data.providerId ?? id),
           category,
-          episodes,
-          totalEpisodes: data.totalEpisodes || data.number_of_episodes || data.numberOfEpisodes || episodes.length,
+          episodeGuide,
+          episodes: [],
+          totalEpisodes:
+            data.number_of_episodes ||
+            null,
         });
+        setSelectedSeason(firstSeasonNumber);
+
       } catch (err) {
-        if (!controller.signal.aborted) {
-          console.error(`[${category} details]`, err);
-          setError(err?.message || "We couldn't load this title.");
-        }
+        if (!active || err?.name === "AbortError") return;
+        console.error(`[${category} details]`, err);
+        setError(err?.message || "We couldn't load this title.");
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     loadDetails();
-    return () => controller.abort();
-  }, [category, id, routeProvider]);
 
-  const people = useMemo(
-    () => media ? getPeople(media, category) : [],
-    [media, category]
-  );
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [category, id]);
 
-  const crew = useMemo(
-    () => media ? getCrew(media, category) : [],
-    [media, category]
-  );
+  const isEpisodicTitle = category === "tv" || (category === "anime" && media?.media_type === "tv");
+
+  useEffect(() => {
+    if (!media || !isEpisodicTitle || !selectedSeason || !media.tmdbId) {
+      setSeasonEpisodes([]);
+      setSeasonError("");
+      setSeasonLoading(false);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    let active = true;
+    setSeasonLoading(true);
+    setSeasonError("");
+    setSeasonEpisodes([]);
+
+    const loadSeason = async () => {
+      try {
+        const season = await getTMDBSeasonDetails(media.tmdbId, Number(selectedSeason), {
+          signal: controller.signal,
+        });
+        if (!active) return;
+
+        const seasonNumber = Number(season.season_number ?? selectedSeason);
+        const guideBySeasonAndNumber = new Map(
+          asArray(media.episodeGuide).map((episode) => [
+            `${Number(episode.season) || 1}:${Number(episode.number)}`,
+            episode,
+          ])
+        );
+        const guideByNumber = new Map(
+          asArray(media.episodeGuide).map((episode) => [Number(episode.number), episode])
+        );
+        const globalEpisodeOffset = asArray(media.seasons)
+          .filter((entry) => Number(entry.season_number ?? entry.number) > 0 && Number(entry.season_number ?? entry.number) < seasonNumber)
+          .reduce((total, entry) => total + (Number(entry.episode_count) || 0), 0);
+
+        const mergedEpisodes = asArray(season.episodes).map((episode) => {
+          const number = Number(episode.episode_number ?? episode.number);
+          const guideEntry =
+            guideBySeasonAndNumber.get(`${seasonNumber}:${number}`) ||
+            guideByNumber.get(globalEpisodeOffset + number) ||
+            (seasonNumber === 1 ? guideByNumber.get(number) : null);
+          return {
+            ...episode,
+            number,
+            season: seasonNumber,
+            watchProviderEpisodeId: guideEntry?.id || null,
+            availableAudio: guideEntry?.availableAudio || [],
+            availableProviders: guideEntry?.availableProviders || [],
+          };
+        }).filter((episode) => episode.number > 0);
+
+        setSeasonEpisodes(mergedEpisodes);
+      } catch (requestError) {
+        if (active && requestError?.name !== "AbortError") {
+          setSeasonError(requestError?.message || "TMDB could not load this season.");
+        }
+      } finally {
+        if (active) setSeasonLoading(false);
+      }
+    };
+
+    loadSeason();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [media, isEpisodicTitle, selectedSeason]);
+
+  const people = useMemo(() => media ? getPeople(media) : [], [media]);
+  const crew = useMemo(() => media ? getCrew(media) : [], [media]);
 
   const seasons = useMemo(
-    () => asArray(media?.seasons).filter((season) => season.number != null),
+    () => asArray(media?.seasons).filter((season) => season.season_number != null || season.number != null),
     [media]
   );
 
-  // Miruro episode rows are provider/audio variants; the guide is deduplicated
-  // so the details page shows one row per episode while playback keeps every source.
-  const episodes = useMemo(
-    () => asArray(category === "anime" ? media?.episodeGuide : media?.episodes),
-    [media, category]
-  );
+  // Episode titles, stills, air dates and descriptions come from the selected TMDB season.
+  // Miruro contributes only its provider-specific episode IDs for the watch route.
+  const episodes = seasonEpisodes;
 
   const recommendations = useMemo(() => {
     return asArray(media?.recommendations)
@@ -423,44 +419,22 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
         return {
           id: providerId,
           providerId,
-          provider: media.provider || (category === "movie" ? "tmdb" : category === "anime" ? "miruro" : "tvmaze"),
-          category,
+          category: entry.media_type || media.media_type || (media.format === "movie" ? "movie" : "tv"),
           title: getRecommendationTitle(entry),
-          poster:
-            entry.coverImage?.large ||
-            entry.coverImage?.medium ||
-            entry.image?.medium ||
-            tmdbImage(entry.poster_path, "w342"),
+          poster: tmdbImage(entry.poster_path, "w342"),
         };
       })
       .filter((entry) => entry.id != null && entry.title !== "Untitled")
       .slice(0, 10);
   }, [media, category]);
 
-  const related = useMemo(() => {
-    return asArray(media?.related).map((item) => {
-      const relatedId = item.providerId ?? item.id;
-      return {
-        id: relatedId,
-        providerId: relatedId,
-        provider: "miruro",
-        category: "anime",
-        title: getRecommendationTitle(item),
-        poster:
-          item.coverImage?.large ||
-          item.coverImage?.medium ||
-          item.image?.medium ||
-          null,
-        subtitle: String(item.relationType || "RELATED").replaceAll("_", " "),
-      };
-    }).filter((item) => item.id != null);
-  }, [media]);
+
 
   if (loading) return <LoadingPage />;
 
   if (error || !media) {
     return (
-      <main className="flex min-h-svh flex-col items-center justify-center bg-[#090909] px-6 text-center text-[#eee]">
+      <main className="af-details-error flex min-h-svh flex-col items-center justify-center bg-[#090909] px-6 text-center text-[#eee]">
         <Eyebrow>AFTERFRAME / {category}</Eyebrow>
         <h1 className="mt-5 text-3xl font-semibold tracking-tight">
           This story isn't available.
@@ -471,13 +445,13 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
         <div className="mt-8 flex gap-3">
           <button
             onClick={() => window.location.reload()}
-            className="border border-white/25 px-5 py-3 font-light text-[10px] uppercase tracking-widest transition hover:bg-white hover:text-black"
+            className="border border-white/25 px-5 py-3 font-mono text-[10px] uppercase tracking-widest transition hover:bg-white hover:text-black"
           >
             Try again
           </button>
           <button
             onClick={() => navigate("/")}
-            className="border border-white/25 px-5 py-3 font-light text-[10px] uppercase tracking-widest transition hover:bg-white hover:text-black"
+            className="border border-white/25 px-5 py-3 font-mono text-[10px] uppercase tracking-widest transition hover:bg-white hover:text-black"
           >
             Home
           </button>
@@ -499,25 +473,15 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
   const rating = getRating(media);
   const trailer = getTrailerUrl(media);
 
-  const episodeCount =
-    media.totalEpisodes ||
-    media.number_of_episodes ||
-    media.numberOfEpisodes ||
-    episodes.length ||
-    null;
+  const episodeCount = media.number_of_episodes || media.totalEpisodes || null;
 
-  const visibleEpisodes = episodes.filter((episode) => {
-    if (selectedSeason === "all") return true;
-    return String(episode.season) === selectedSeason;
-  });
+  const visibleEpisodes = episodes;
 
   const displayedEpisodes = showAllEpisodes
     ? visibleEpisodes
     : visibleEpisodes.slice(0, 12);
 
-  const studios = asArray(
-    media.studios || media.production_companies
-  )
+  const studios = asArray(media.production_companies)
     .map((studio) => typeof studio === "string" ? studio : studio?.name)
     .filter(Boolean);
 
@@ -530,19 +494,9 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
         ? "FEATURE FILM"
         : "TELEVISION SERIES";
 
-  const runtime =
-    media.runtime ||
-    media.averageRuntime ||
-    media.episode_run_time?.[0] ||
-    media.duration;
+  const runtime = media.runtime || media.episode_run_time?.[0] || null;
 
-  const releaseDate =
-    media.release_date ||
-    media.first_air_date ||
-    media.premiered ||
-    media.aired ||
-    media.releaseDate ||
-    media.startDate?.year;
+  const releaseDate = media.release_date || media.first_air_date || null;
 
   const movieStatus = String(media.status || "").toLowerCase();
   const hasFutureReleaseDate =
@@ -553,17 +507,9 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
     category === "movie" &&
     (hasFutureReleaseDate || (movieStatus && movieStatus !== "released"));
 
-  const country =
-    media.origin_country?.join(", ") ||
-    media.countryOfOrigin ||
-    media.network?.country?.name ||
-    media.webChannel?.country?.name ||
-    (category === "anime" ? "Japan" : null);
+  const { country, language } = getDisplayNames(media);
 
-  const network =
-    media.networks?.map((item) => item.name).join(", ") ||
-    media.network?.name ||
-    media.webChannel?.name;
+  const network = media.networks?.map((item) => item.name).filter(Boolean).join(", ") || null;
 
   const handleShare = async () => {
     try {
@@ -582,46 +528,25 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
     }
   };
 
-  const watchPath = getWatchPath({
-    category,
-    provider: media.provider || routeProvider || (category === "movie" ? "tmdb" : category === "anime" ? "miruro" : "tvmaze"),
-    providerId: id,
-  });
+  const watchPath = `/watch/${category}/${encodeURIComponent(id)}`;
 
   // --------------------------------------------------
   // RENDER
   // --------------------------------------------------
 
   return (
-    <main className="min-h-svh overflow-hidden bg-[#090909] text-[#eee]">
-
-      {/* NAVIGATION */}
-      <header className="absolute left-0 right-0 top-0 z-30 flex items-center justify-between px-5 py-6 sm:px-10">
-        <button
-          onClick={() => navigate("/")}
-          className="font-light text-[10px] tracking-[.25em] text-white/75 transition hover:text-white"
-        >
-          AFTERFRAME <span className="text-white/35">/ HOME</span>
+    <main className="af-details-page min-h-svh overflow-hidden bg-[#090909] text-[#eee]" data-category={category}>
+      {/* The primary archive navigation is shared with every non-player route. */}
+      <div className="af-details-context">
+        <button type="button" onClick={() => navigate(category === "movie" ? "/movies" : category === "tv" ? "/tv" : "/anime")}>
+          <span aria-hidden="true">←</span> Back to {category === "movie" ? "films" : category === "tv" ? "series" : "anime"}
         </button>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={onOpenSearch}
-            className="border border-white/25 bg-black/20 px-4 py-2.5 font-light text-[12px] uppercase tracking-[.2em] text-white/80 backdrop-blur transition hover:border-[#D4A17B] hover:text-[#D4A17B]"
-          >
-            Search
-          </button>
-          <button
-            onClick={handleShare}
-            className="border border-white/25 bg-black/20 px-4 py-2.5 font-light text-[12px] uppercase tracking-[.2em] text-white/80 backdrop-blur transition hover:border-white/60 hover:text-white"
-          >
-            ↗ Share
-          </button>
-        </div>
-      </header>
+        <span className="af-details-context-label">TITLE FILE / {category.toUpperCase()}</span>
+        <button type="button" className="af-details-share" onClick={handleShare}>Share <span aria-hidden="true">↗</span></button>
+      </div>
 
       {/* CINEMATIC HERO */}
-      <section className="relative isolate flex min-h-[82svh] items-end overflow-hidden px-5 pb-12 pt-28 sm:px-10 sm:pb-16">
+      <section className="af-details-hero relative isolate flex min-h-[82svh] items-end overflow-hidden px-5 pb-12 pt-28 sm:px-10 sm:pb-16">
         {backdrop && (
           <img
             src={backdrop}
@@ -636,10 +561,10 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
 
         <div className="absolute bottom-0 left-0 right-0 -z-10 h-40 bg-gradient-to-t from-[#090909] to-transparent" />
 
-        <div className="mx-auto grid w-full max-w-7xl items-end gap-8 md:grid-cols-[220px_minmax(0,1fr)] md:gap-12 lg:grid-cols-[260px_minmax(0,1fr)]">
+        <div className="af-details-hero-grid mx-auto grid w-full max-w-7xl items-end gap-8 md:grid-cols-[220px_minmax(0,1fr)] md:gap-12 lg:grid-cols-[260px_minmax(0,1fr)]">
 
           {/* POSTER */}
-          <div className="hidden md:block">
+          <div className="af-details-poster hidden md:block">
             <div className="overflow-hidden rounded-sm border border-white/10 bg-[#1d1d1b] shadow-2xl shadow-black/60">
               {poster ? (
                 <img
@@ -654,7 +579,7 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
           </div>
 
           {/* TITLE INFORMATION */}
-          <div className="max-w-4xl">
+          <div className="af-details-info max-w-4xl">
             <div className="mb-5 flex flex-wrap items-center gap-3">
               <Eyebrow>{formatLabel}</Eyebrow>
               {year && (
@@ -681,7 +606,7 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
               </p>
             )}
 
-            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3 font-light text-[12px] uppercase tracking-[.15em] text-white/65">
+            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3 font-mono text-[9px] uppercase tracking-[.15em] text-white/65">
               {rating && <span className="text-[#e8d4a4]">★ {rating}</span>}
               {runtime && (
                 <span>{category === "anime" ? `${runtime} MIN / EP` : `${runtime} MIN`}</span>
@@ -691,9 +616,7 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
                 <span>{String(media.format).replaceAll("_", " ")}</span>
               )}
               {category === "anime" && (
-                <span className="text-white/40">
-                  {media.metadataSource === "anilist" ? "ANILIST METADATA" : "MIRURO METADATA"} · MIRURO EPISODES
-                </span>
+                <span className="text-white/40">TMDB METADATA · MIRURO WATCH MATCHING</span>
               )}
             </div>
 
@@ -702,7 +625,7 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
                 {genres.map((genre) => (
                   <span
                     key={genre}
-                    className="border border-white/20 bg-black/10 px-3 py-1.5 font-light text-[8px] uppercase tracking-widest text-white/75 backdrop-blur-sm"
+                    className="border border-white/20 bg-black/10 px-3 py-1.5 font-mono text-[8px] uppercase tracking-widest text-white/75 backdrop-blur-sm"
                   >
                     {genre}
                   </span>
@@ -710,13 +633,13 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
               </div>
             )}
 
-            <div className="mt-8 flex flex-wrap gap-3">
+            <div className="af-details-actions mt-8 flex flex-wrap gap-3">
               {trailer && (
                 <a
                   href={trailer}
                   target="_blank"
                   rel="noreferrer"
-                  className="border border-white/35 bg-black/15 px-7 py-4 font-light text-[10px] uppercase tracking-[.2em] text-white backdrop-blur-sm transition hover:border-white hover:bg-white/10"
+                  className="border border-white/35 bg-black/15 px-7 py-4 font-mono text-[10px] uppercase tracking-[.2em] text-white backdrop-blur-sm transition hover:border-white hover:bg-white/10"
                 >
                   Watch trailer ↗
                 </a>
@@ -725,12 +648,12 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
               {!isUnreleasedMovie ? (
                 <button
                   onClick={() => navigate(watchPath)}
-                  className="bg-[#eeeae3] px-7 py-4 font-light text-[10px] uppercase tracking-[.2em] text-[#B47A4D] transition hover:bg-white hover:text-[#9B633B]"
+                  className="bg-[#eeeae3] px-7 py-4 font-mono text-[10px] uppercase tracking-[.2em] text-[#B47A4D] transition hover:bg-white hover:text-[#9B633B]"
                 >
                   Watch now <span className="ml-2">→</span>
                 </button>
               ) : (
-                <span className="inline-flex items-center border border-[#D4A17B]/45 bg-[#D4A17B]/10 px-7 py-4 font-light text-[10px] uppercase tracking-[.2em] text-[#D4A17B]">
+                <span className="inline-flex items-center border border-[#D4A17B]/45 bg-[#D4A17B]/10 px-7 py-4 font-mono text-[10px] uppercase tracking-[.2em] text-[#D4A17B]">
                   Coming soon
                 </span>
               )}
@@ -740,7 +663,7 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
       </section>
 
       {/* MAIN CONTENT */}
-      <div className="mx-auto max-w-7xl space-y-24 px-5 py-16 sm:px-10 sm:py-20">
+      <div className="af-details-content mx-auto max-w-7xl space-y-24 px-5 py-16 sm:px-10 sm:py-20">
 
         {/* OVERVIEW + DETAILS */}
         <section className="grid gap-12 md:grid-cols-[minmax(0,1fr)_280px] md:gap-16">
@@ -749,11 +672,7 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
             <p className="max-w-4xl text-sm leading-[2] text-[#aaa69e] sm:text-base">
               {overview || "An overview has not been added to this catalogue entry yet."}
             </p>
-            {category === "anime" && media.metadataWarning && (
-              <p className="mt-5 border-l-2 border-[#b89b68] pl-4 text-xs leading-relaxed text-[#b9aa91]">
-                {media.metadataWarning}
-              </p>
-            )}
+
           </div>
 
           <aside className="border-t border-white/10 pt-6 md:border-l md:border-t-0 md:pl-8 md:pt-0">
@@ -761,10 +680,8 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
             <dl className="mt-5 space-y-4">
               {[
                 ["Release", releaseDate],
-                ["Season", category === "anime" && media.season ? `${media.season} ${media.seasonYear || ""}`.trim() : null],
                 ["Country", country],
-                ["Language", media.language || media.original_language || (category === "anime" ? "Japanese" : null)],
-                ["Source material", category === "anime" && media.source ? String(media.source).replaceAll("_", " ") : null],
+                ["Language", language],
                 ["Network", category === "anime" ? null : network],
                 ["Episodes", episodeCount],
                 [category === "anime" ? "Episode length" : "Runtime", runtime ? `${runtime} min` : null],
@@ -797,11 +714,7 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
         {/* CAST / CHARACTERS */}
         {people.length > 0 && (
           <section>
-            <SectionHeading
-              eyebrow={category === "anime" ? "The characters" : "The performers"}
-              title={category === "anime" ? "Characters & voice cast" : "Cast"}
-              count={`${people.length} SHOWN`}
-            />
+            <SectionHeading eyebrow="The performers" title="Cast" count={`${people.length} SHOWN`} />
             <div className="grid grid-cols-3 gap-x-4 gap-y-8 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
               {people.map((person, index) => (
                 <PersonCard
@@ -818,7 +731,7 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
           <section>
             <SectionHeading
               eyebrow="Behind the scenes"
-              title={category === "anime" ? "Production staff" : "Directors & crew"}
+              title="Directors & crew"
               count={`${crew.length} SHOWN`}
             />
             <div className="grid grid-cols-3 gap-x-4 gap-y-8 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8">
@@ -833,52 +746,44 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
         )}
 
         {/* EPISODES */}
-        {(episodes.length > 0 || category === "anime") && (
+        {(episodes.length > 0 || (isEpisodicTitle && (seasons.length > 0 || seasonLoading))) && (
           <section>
             <SectionHeading
               eyebrow="Continue the story"
-              title={category === "anime" ? "Episode guide" : "Seasons & episodes"}
-              count={`${episodes.length} LISTED`}
+              title="Seasons & episodes"
+              count={seasonLoading ? "LOADING" : `${episodes.length} LISTED`}
             />
 
-            {category === "tv" && seasons.length > 0 && (
+            {isEpisodicTitle && seasons.length > 0 && (
               <div className="mb-7 flex flex-wrap gap-2">
-                <button
-                  onClick={() => {
-                    setSelectedSeason("all");
-                    setShowAllEpisodes(false);
-                  }}
-                  className={`border px-4 py-2.5 font-light text-[12px] uppercase tracking-widest transition ${
-                    selectedSeason === "all"
-                      ? "border-[#eeeae3] bg-[#eeeae3] text-black"
-                      : "border-white/15 text-white/55 hover:border-white/50 hover:text-white"
-                  }`}
-                >
-                  All seasons
-                </button>
-
-                {seasons.map((season) => (
-                  <button
-                    key={season.id || season.number}
-                    onClick={() => {
-                      setSelectedSeason(String(season.number));
-                      setShowAllEpisodes(false);
-                    }}
-                    className={`border px-4 py-2.5 font-light text-[12px] uppercase tracking-widest transition ${
-                      selectedSeason === String(season.number)
-                        ? "border-[#eeeae3] bg-[#eeeae3] text-black"
-                        : "border-white/15 text-white/55 hover:border-white/50 hover:text-white"
-                    }`}
-                  >
-                    {season.name || `Season ${season.number}`}
-                  </button>
-                ))}
+                {seasons.map((season) => {
+                  const seasonNumber = String(season.season_number ?? season.number);
+                  return (
+                    <button
+                      key={season.id || seasonNumber}
+                      onClick={() => {
+                        setSelectedSeason(seasonNumber);
+                        setShowAllEpisodes(false);
+                      }}
+                      className={`border px-4 py-2.5 font-mono text-[9px] uppercase tracking-widest transition ${
+                        selectedSeason === seasonNumber
+                          ? "border-[#eeeae3] bg-[#eeeae3] text-black"
+                          : "border-white/15 text-white/55 hover:border-white/50 hover:text-white"
+                      }`}
+                    >
+                      {season.name || `Season ${seasonNumber}`}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
-            {category === "anime" && media.episodeError && (
+            {seasonLoading && (
+              <p className="mb-5 text-sm text-[#aaa69e]" role="status">Opening this season’s episode guide…</p>
+            )}
+            {seasonError && !seasonLoading && (
               <p className="mb-5 border border-white/10 px-4 py-3 text-xs leading-relaxed text-[#a39b8e]">
-                Episode information is partially unavailable right now. The title details loaded successfully.
+                {seasonError}
               </p>
             )}
 
@@ -903,7 +808,7 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
                           className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]"
                         />
                       ) : (
-                        <div className="flex h-full items-center justify-center font-light text-[12px] tracking-widest text-[#777]">
+                        <div className="flex h-full items-center justify-center font-mono text-[9px] tracking-widest text-[#777]">
                           EPISODE {number}
                         </div>
                       )}
@@ -914,8 +819,7 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
                         {category === "anime"
                           ? `EPISODE ${String(number).padStart(2, "0")}`
                           : `SEASON ${episode.season ?? 1} / EPISODE ${number}`}
-                        {(episode.airdate || episode.air_date || episode.aired) &&
-                          ` · ${episode.airdate || episode.air_date || episode.aired}`}
+                        {episode.air_date && ` · ${episode.air_date}`}
                       </Eyebrow>
 
                       <h3 className="mt-2 text-base font-medium text-[#e8e5df] transition group-hover:text-white">
@@ -924,9 +828,7 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
 
                       <p className="mt-2 line-clamp-2 max-w-3xl text-xs leading-relaxed text-[#88837b]">
                         {cleanText(
-                          episode.summary ||
                           episode.overview ||
-                          episode.description ||
                           "Episode description unavailable."
                         )}
                       </p>
@@ -937,9 +839,7 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
 
               {displayedEpisodes.length === 0 && (
                 <p className="py-10 text-sm text-[#88837b]">
-                  {category === "anime"
-                    ? "Miruro has not returned an episode list for this title yet."
-                    : "No episodes are listed for this season."}
+                  {seasonLoading ? "Loading this season…" : "TMDB has not listed episodes for this season yet."}
                 </p>
               )}
             </div>
@@ -947,7 +847,7 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
             {visibleEpisodes.length > 12 && (
               <button
                 onClick={() => setShowAllEpisodes((value) => !value)}
-                className="mt-6 border border-white/20 px-5 py-3 font-light text-[12px] uppercase tracking-widest text-white/65 transition hover:border-white/60 hover:text-white"
+                className="mt-6 border border-white/20 px-5 py-3 font-mono text-[9px] uppercase tracking-widest text-white/65 transition hover:border-white/60 hover:text-white"
               >
                 {showAllEpisodes
                   ? "Show fewer episodes ↑"
@@ -977,34 +877,14 @@ const MediaDetailsPage = ({ category, id, provider: routeProvider, onOpenSearch 
           </section>
         )}
 
-        {/* RELATED ANIME */}
-        {category === "anime" && related.length > 0 && (
-          <section>
-            <SectionHeading
-              eyebrow="Connected stories"
-              title="Related anime"
-              count={`${related.length} TITLES`}
-            />
-            <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-5">
-              {related.map((item) => (
-                <PosterCard
-                  key={item.id}
-                  item={item}
-                  onClick={() => navigate(getMediaPath(item))}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-
         {/* FOOTER */}
         <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-7">
-          <p className="font-light text-[8px] uppercase tracking-[.22em] text-[#625d56]">
+          <p className="font-mono text-[8px] uppercase tracking-[.22em] text-[#625d56]">
             AFTERFRAME · A story worth staying for
           </p>
           <button
             onClick={() => navigate("/")}
-            className="font-light text-[8px] uppercase tracking-[.2em] text-[#827c73] transition hover:text-white"
+            className="font-mono text-[8px] uppercase tracking-[.2em] text-[#827c73] transition hover:text-white"
           >
             Back to discovery ↑
           </button>

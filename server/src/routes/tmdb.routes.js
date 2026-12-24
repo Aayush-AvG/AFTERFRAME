@@ -1,10 +1,12 @@
 import { Router } from "express";
-import { requestTMDB } from "../services/tmdb.service.js";
+import {
+  requestTMDB,
+  getTMDBCacheControl,
+} from "../services/tmdb.service.js";
 
 const router = Router();
 
-// Explicit allowlist: this is a TMDB proxy, not an arbitrary URL proxy.
-const allowedPaths = [
+const ALLOWED_PATHS = [
   /^\/search\/(?:movie|multi)$/,
   /^\/find\/[A-Za-z0-9._%-]+$/,
   /^\/movie\/\d+$/,
@@ -16,33 +18,92 @@ const allowedPaths = [
   /^\/discover\/(?:movie|tv)$/,
 ];
 
-export const isAllowedTMDBPath = (path) =>
-  allowedPaths.some((pattern) => pattern.test(path));
+export const isAllowedTMDBPath = (pathname) =>
+  ALLOWED_PATHS.some((pattern) => pattern.test(pathname));
 
-router.get(/.*/, async (req, res) => {
-  // Inside a mounted Express router, req.url is relative to /api/tmdb
-  // and retains the original query string.
-  const upstreamPath = req.url || req.path;
-  const pathname = upstreamPath.split("?", 1)[0];
+export const getTMDBUpstreamUrl = (req) => {
+  let requestUrl = String(
+    req.url || req.originalUrl || req.path || "/"
+  );
+
+  const prefixes = [req.baseUrl, "/api/tmdb"]
+    .filter(Boolean)
+    .map((prefix) => String(prefix).replace(/\/+$/, ""));
+
+  for (const prefix of [...new Set(prefixes)]) {
+    if (requestUrl === prefix) {
+      requestUrl = "/";
+      break;
+    }
+
+    if (requestUrl.startsWith(`${prefix}/`)) {
+      requestUrl = requestUrl.slice(prefix.length);
+      break;
+    }
+  }
+
+  if (!requestUrl.startsWith("/")) {
+    requestUrl = `/${requestUrl}`;
+  }
+
+  const parsed = new URL(
+    requestUrl,
+    "http://afterframe.internal"
+  );
+
+  return {
+    pathname: parsed.pathname,
+    upstreamUrl: `${parsed.pathname}${parsed.search}`,
+  };
+};
+
+router.use(async (req, res) => {
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    return res.status(405).json({
+      error: "Only GET requests are supported by the TMDB proxy.",
+      code: "TMDB_METHOD_NOT_ALLOWED",
+    });
+  }
+
+  const { pathname, upstreamUrl } =
+    getTMDBUpstreamUrl(req);
 
   if (!isAllowedTMDBPath(pathname)) {
+    console.warn("[tmdb-route] rejected path", {
+      baseUrl: req.baseUrl,
+      requestUrl: req.url,
+      originalUrl: req.originalUrl,
+      normalizedPath: pathname,
+    });
+
     return res.status(404).json({
       error: "TMDB endpoint is not enabled by this proxy.",
+      code: "TMDB_PATH_NOT_ALLOWED",
       path: pathname,
     });
   }
 
   try {
-    const data = await requestTMDB(upstreamPath);
-    res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
-    return res.json(data);
+    const data = await requestTMDB(upstreamUrl);
+
+    res.setHeader(
+      "Cache-Control",
+      getTMDBCacheControl(pathname)
+    );
+
+    return res.status(200).json(data);
   } catch (error) {
-    const status = Number(error.status) || 502;
-    console.error(`[tmdb] ${pathname} ${status}: ${error.message}`);
+    const status = Number(error?.status) || 502;
+
+    console.error(
+      `[tmdb] ${pathname} ${status}:`,
+      error?.message || "Unknown upstream error"
+    );
+
     return res.status(status).json({
-      error: error.message || "TMDB request failed.",
+      error: error?.message || "TMDB request failed.",
       provider: "tmdb",
-      code: error.code || "TMDB_UPSTREAM_ERROR",
+      code: error?.code || "TMDB_UPSTREAM_ERROR",
     });
   }
 });

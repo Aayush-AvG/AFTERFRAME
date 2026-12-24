@@ -1,46 +1,93 @@
-import { Film, Home, Clapperboard, Tv, Search } from "lucide-react";
+import { Clapperboard, Film, Home, Moon, Search, Sun, Tv } from "lucide-react";
 import { navigate } from "@/utils/navigation";
-import ShinyText from "@/components/ui/ShinyText";
 
 const items = [
-  { id: "home", label: "Home", path: "/home", icon: Home },
-  { id: "movies", label: "Movies", path: "/movies", icon: Clapperboard },
-  { id: "tv", label: "TV", path: "/tv", icon: Tv },
+  { id: "home", label: "Discover", path: "/", icon: Home },
+  { id: "movies", label: "Films", path: "/movies", icon: Clapperboard },
+  { id: "tv", label: "Series", path: "/tv", icon: Tv },
   { id: "anime", label: "Anime", path: "/anime", icon: Film },
 ];
 
-export default function SiteNavigation({ active = "landing", onSearch }) {
-  const renderItems = (mobile = false) => items.map(({ id, label, path, icon: Icon }) => (
-    <button
-      key={id}
-      type="button"
-      className={`${mobile ? "af-mobile-nav-link" : "af-nav-link"} ${active === id ? "is-active" : ""}`}
-      onClick={() => navigate(path)}
-      aria-current={active === id ? "page" : undefined}
-    >
-      <Icon size={mobile ? 19 : 17} strokeWidth={1.65} aria-hidden="true" />
-      <span>{label}</span>
-    </button>
-  ));
+export default function SiteNavigation({
+  active = "",
+  theme = "light",
+  onToggleTheme,
+  onSearch,
+}) {
+  const ThemeIcon = theme === "dark" ? Sun : Moon;
+  const themeLabel = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
 
   return (
     <>
       <header className="af-topbar">
-        <button type="button" className="af-wordmark" onClick={() => navigate("/")} aria-label="Afterframe landing page">
-          <ShinyText>AFTERFRAME</ShinyText>
+        <button
+          className="af-wordmark"
+          type="button"
+          onClick={() => navigate("/")}
+          aria-label="Afterframe home"
+        >
+          <span className="af-brand-mark" aria-hidden="true">AF</span>
+          <span className="af-brand-copy">
+            <span className="af-brand-name">AFTERFRAME</span>
+            <span className="af-brand-subtitle">THE MOVING IMAGE ARCHIVE</span>
+          </span>
         </button>
+
         <nav className="af-desktop-nav" aria-label="Main navigation">
-          {renderItems()}
-          <button type="button" className="af-nav-link" onClick={onSearch} aria-label="Search the catalogue">
-            <Search size={17} strokeWidth={1.65} aria-hidden="true" /><span>Search</span>
-          </button>
+          {items.map(({ id, label, path }) => (
+            <button
+              key={id}
+              type="button"
+              className={`af-nav-link${active === id ? " is-active" : ""}`}
+              onClick={() => navigate(path)}
+              aria-current={active === id ? "page" : undefined}
+            >
+              <span>{label}</span>
+            </button>
+          ))}
         </nav>
+
+        <div className="af-nav-actions">
+          <button
+            type="button"
+            className="af-nav-search"
+            onClick={onSearch}
+            aria-label="Search"
+          >
+            <Search size={17} strokeWidth={1.8} aria-hidden="true" />
+            <span>Search</span>
+            <kbd>/</kbd>
+          </button>
+          <button
+            type="button"
+            className="af-theme-toggle"
+            onClick={(event) => onToggleTheme?.(event.currentTarget)}
+            aria-label={themeLabel}
+            title={themeLabel}
+            aria-pressed={theme === "dark"}
+          >
+            <ThemeIcon size={17} strokeWidth={1.8} aria-hidden="true" />
+            <span>{theme === "dark" ? "Light" : "Dark"}</span>
+          </button>
+        </div>
       </header>
 
       <nav className="af-mobile-nav" aria-label="Main navigation">
-        {renderItems(true)}
-        <button type="button" className="af-mobile-nav-link" onClick={onSearch} aria-label="Search the catalogue">
-          <Search size={19} strokeWidth={1.65} aria-hidden="true" /><span>Search</span>
+        {items.map(({ id, label, path, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            className={`af-mobile-nav-link${active === id ? " is-active" : ""}`}
+            onClick={() => navigate(path)}
+            aria-current={active === id ? "page" : undefined}
+          >
+            <Icon size={18} strokeWidth={1.7} aria-hidden="true" />
+            <span>{label}</span>
+          </button>
+        ))}
+        <button type="button" className="af-mobile-nav-link" onClick={onSearch}>
+          <Search size={18} strokeWidth={1.7} aria-hidden="true" />
+          <span>Search</span>
         </button>
       </nav>
     </>

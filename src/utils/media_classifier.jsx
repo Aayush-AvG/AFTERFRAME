@@ -18,38 +18,34 @@ const getTitle = (item) =>
 export const classifyMedia = (item, provider) => {
   if (!item) throw new Error("Cannot classify an empty media item.");
 
-  const source = String(provider || item.provider || item.source || "").toLowerCase();
-  const providerId = item.providerId ?? item.id ?? item.sourceId;
+  const source = provider || item.provider || item.source;
+  const providerId = item.providerId ?? item.id;
 
-  if (["miruro", "anime-rapidapi", "anime-streaming-rapidapi"].includes(source) || item.category === "anime") {
+  if (
+    ["miruro", "anime-rapidapi", "anime-streaming-rapidapi"].includes(source) ||
+    item.category === "anime"
+  ) {
     return {
       category: "anime",
-      format: String(item.format || item.type || "tv").toLowerCase() === "movie" ? "movie" : "tv",
+      format: String(item.format || "tv").toLowerCase() === "movie" ? "movie" : "tv",
       provider: "miruro",
       providerId,
     };
   }
 
-  if (source === "tvmaze") {
-    return { category: "tv", format: "tv", provider: "tvmaze", providerId };
+  const mediaType = item.media_type || item.raw?.media_type;
+  const isMovie = mediaType === "movie" || source === "tmdb-movie" || item.category === "movie";
+  const isTV = mediaType === "tv" || source === "tmdb-tv" || item.category === "tv";
+
+  if (isMovie) {
+    return { category: "movie", format: "movie", provider: "tmdb-movie", providerId };
   }
 
-  if (source === "tmdb" || source === "tmdb-movie" || source === "tmdb-tv") {
-    const category = item.media_type === "tv" || item.category === "tv" || source === "tmdb-tv"
-      ? "tv"
-      : "movie";
-    return { category, format: category, provider: "tmdb", providerId };
+  if (isTV) {
+    return { category: "tv", format: "tv", provider: "tmdb-tv", providerId };
   }
 
-  if (item.media_type === "movie" || item.category === "movie") {
-    return { category: "movie", format: "movie", provider: "tmdb", providerId };
-  }
-
-  if (item.media_type === "tv" || item.category === "tv") {
-    return { category: "tv", format: "tv", provider: "tvmaze", providerId };
-  }
-
-  throw new Error("Unknown media type. Supply a provider or media_type.");
+  throw new Error("Unknown media type. Supply a TMDB media_type or a supported provider.");
 };
 
 export const getComparableTitle = (item) => normalizeText(getTitle(item));

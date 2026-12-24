@@ -1,15 +1,7 @@
 export {
-  searchTVShows,
-  getTVShowDetails as getTVDetails,
-  getTVSeasonDetails as getSeasonDetails,
-  getTVEpisodeDetails,
-  getTVSchedule,
-  getTVWebSchedule,
-} from "@/services/tvmaze";
-
-export {
+  getTMDBTVDetails as getTVDetails,
   getTMDBTVDetails,
+  getTMDBSeasonDetails as getSeasonDetails,
   getTMDBSeasonDetails,
   getTMDBImageUrl,
-  findTMDBTVIdByExternalId,
 } from "@/services/tmdb";

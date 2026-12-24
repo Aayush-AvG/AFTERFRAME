@@ -1,3 +1,5 @@
+import { cachedRequest } from "@/services/request_cache";
+
 
 const SEARCH_URL = "https://archive.org/advancedsearch.php";
 const METADATA_URL = "https://archive.org/metadata";
@@ -77,31 +79,50 @@ const getArchiveFileUrl = (identifier, filename) => {
   )}/${safeFilename}`;
 };
 
+const fetchArchiveJson = async (url) => {
+  const response = await fetch(url, { signal: AbortSignal.timeout(12_000) });
+  if (!response.ok) throw new Error(`Internet Archive request failed (${response.status}).`);
+  return response.json();
+};
+
 const searchArchive = async (title, signal) => {
   const cleanTitle = title.replace(/["\\]/g, " ").trim();
-
   const params = new URLSearchParams({
     q: `mediatype:movies AND title:("${cleanTitle}")`,
     fl: "identifier,title,year",
-    rows: "30",
+    rows: "8",
     page: "1",
     output: "json",
   });
-
-  const response = await fetch(
-    `${SEARCH_URL}?${params.toString()}`,
-    { signal }
+  const url = `${SEARCH_URL}?${params.toString()}`;
+  const data = await cachedRequest(
+    `archive-search:${normalizeTitle(title)}`,
+    () => fetchArchiveJson(url),
+    { ttlMs: 5 * 60_000, staleTtlMs: 30 * 60_000, signal }
   );
-
-  if (!response.ok) {
-    throw new Error(
-      `Internet Archive search failed (${response.status}).`
-    );
-  }
-
-  const data = await response.json();
-
   return data.response?.docs || [];
+};
+
+const mapWithConcurrency = async (items, limit, mapper) => {
+  const output = new Array(items.length);
+  let cursor = 0;
+  const workerCount = Math.min(limit, items.length);
+
+  await Promise.all(Array.from({ length: workerCount }, async () => {
+    while (cursor < items.length) {
+      const index = cursor++;
+      try {
+        output[index] = await mapper(items[index]);
+      } catch (error) {
+        output[index] = {
+          status: error?.name === "AbortError" ? "aborted" : "metadata-request-failed",
+          error: error?.message || "Unknown metadata error",
+        };
+      }
+    }
+  }));
+
+  return output;
 };
 
 export const searchInternetArchiveMovies = async ({
@@ -135,18 +156,15 @@ export const searchInternetArchiveMovies = async ({
     };
   }
 
-  const checked = await Promise.allSettled(
-    documents.map(async (document) => {
-      const response = await fetch(
-        `${METADATA_URL}/${encodeURIComponent(document.identifier)}`,
-        { signal }
+  // Search ranking already orders likely matches. Inspect at most six, with three
+  // concurrent metadata requests instead of fanning out across the whole result set.
+  const candidates = documents.slice(0, 6);
+  const checked = await mapWithConcurrency(candidates, 3, async (document) => {
+      const metadata = await cachedRequest(
+        `archive-metadata:${document.identifier}`,
+        () => fetchArchiveJson(`${METADATA_URL}/${encodeURIComponent(document.identifier)}`),
+        { ttlMs: 12 * 60 * 60_000, staleTtlMs: 48 * 60 * 60_000, signal }
       );
-
-      if (!response.ok) {
-        return { status: "metadata-unavailable" };
-      }
-
-      const metadata = await response.json();
       const item = metadata.metadata || {};
 
       const archiveTitle = item.title || document.title || "";
@@ -223,23 +241,9 @@ export const searchInternetArchiveMovies = async ({
           detailsUrl: `https://archive.org/details/${document.identifier}`,
         },
       };
-    })
-  );
+    });
 
-
-const results = checked.map((result) => {
-  if (result.status === "fulfilled") {
-    return result.value;
-  }
-
-  return {
-    status:
-      result.reason?.name === "AbortError"
-        ? "aborted"
-        : "metadata-request-failed",
-    error: result.reason?.message || "Unknown metadata error",
-  };
-});
+  const results = checked;
 
 
   const streams = results
@@ -255,7 +259,7 @@ const counts = statuses.reduce((acc, status) => {
   return acc;
 }, {});
 
-console.table(counts);
+
 
 
   let status = "no-usable-source";
@@ -283,7 +287,7 @@ console.table(counts);
   streams,
   diagnostics: {
     status,
-    searched: documents.length,
+    searched: candidates.length,
     rejected: results.filter(
       (result) => result.status !== "playable-candidate"
     ).length,

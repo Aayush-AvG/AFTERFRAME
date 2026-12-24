@@ -64,11 +64,7 @@ export default function LandingPage({ onOpenSearch }) {
         ))}
       </section>
 
-      <footer className="af-landing-footer">
-        <span>CURATED BY FEELING</span>
-        <span>SEVEN WAYS INTO THE COLLECTION</span>
-        <span>AF / 001</span>
-      </footer>
+    
     </main>
   );
 }

@@ -1,67 +1,48 @@
-import {
-  discoverMoviesByGenre,
-  discoverTVByGenre,
-  findTMDBTVIdByExternalId,
-  getMovieDetails,
-  getTMDBTVDetails,
-  getUpcomingMovies,
-  getPopularMovies,
-  getPopularTV,
-  getTrendingMovies,
-  getTrendingTV,
-  searchMulti,
-} from "@/services/tmdb";
-import { searchTVShows, getTVShowDetails } from "@/services/tvmaze";
+import { searchMulti, getMovieDetails, getTMDBTVDetails } from "@/services/tmdb";
 import { searchAnime } from "@/services/anime_api";
 import { getAnimeDetails } from "@/services/anime_details";
 import { normalizeMedia, normalizeMediaList } from "@/utils/media_normalizer";
 import { getComparableTitle } from "@/utils/media_classifier";
-import { isAbortError } from "@/services/http";
 
-const PROVIDER_ORDER = ["tmdb", "tvmaze", "miruro"];
+const PROVIDER_TIMEOUT = 8_000;
+
+const withTimeout = async (loader, provider) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(new DOMException(`${provider} search timed out.`, "TimeoutError"));
+  }, PROVIDER_TIMEOUT);
+
+  try {
+    return await loader({ signal: controller.signal });
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error(`${provider} search timed out.`, { cause: error });
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 const mergeResults = (items) => {
   const unique = [];
+
   for (const item of items) {
     const title = getComparableTitle(item);
     const year = String(item.releaseDate ?? "").slice(0, 4);
     const duplicateIndex = unique.findIndex((existing) => {
+      const existingTitle = getComparableTitle(existing);
       const existingYear = String(existing.releaseDate ?? "").slice(0, 4);
-      return item.category === existing.category && title && title === getComparableTitle(existing) && (!year || !existingYear || year === existingYear);
+      return title && title === existingTitle && (!year || !existingYear || year === existingYear);
     });
 
     if (duplicateIndex === -1) unique.push(item);
-  }
-  return unique;
-};
-
-export const resolveTMDBTVId = async (tvmazeShow, { signal } = {}) => {
-  if (!tvmazeShow) throw new Error("TV show information is required.");
-  const externals = tvmazeShow.externals ?? {};
-
-  if (externals.imdb || externals.thetvdb) {
-    try {
-      const match = await findTMDBTVIdByExternalId({ imdbId: externals.imdb, tvdbId: externals.thetvdb }, { signal });
-      if (match?.id) return match.id;
-    } catch (error) {
-      if (signal?.aborted || isAbortError(error)) throw error;
+    else if (item.category === "anime" && unique[duplicateIndex].category !== "anime") {
+      unique[duplicateIndex] = item;
     }
   }
 
-  const title = tvmazeShow.name;
-  if (!title) return null;
-  const results = await searchMulti(title, { signal });
-  const comparableTitle = getComparableTitle(tvmazeShow);
-  const tvmazeYear = String(tvmazeShow.premiered || "").slice(0, 4);
-  const candidates = results.filter((item) => {
-    if (item.media_type !== "tv" || getComparableTitle(item) !== comparableTitle) return false;
-    const tmdbYear = String(item.first_air_date || "").slice(0, 4);
-    return !(tvmazeYear && tmdbYear && tvmazeYear !== tmdbYear);
-  });
-
-  if (!candidates.length) return null;
-  const exactYear = candidates.find((item) => tvmazeYear && String(item.first_air_date || "").slice(0, 4) === tvmazeYear);
-  return (exactYear || candidates[0]).id;
+  return unique;
 };
 
 export const searchMedia = async (query, options = {}) => {
@@ -71,117 +52,104 @@ export const searchMedia = async (query, options = {}) => {
     includeMovies = true,
     includeTV = true,
     includeAnime = true,
-    signal,
     onResults,
-    onProviderStatus,
   } = options;
-
-  const buckets = { tmdb: [], tvmaze: [], miruro: [] };
-  const providerStates = {
-    tmdb: (includeMovies || includeTV) ? { status: "loading", count: 0 } : { status: "skipped", count: 0 },
-    tvmaze: includeTV ? { status: "loading", count: 0 } : { status: "skipped", count: 0 },
-    miruro: includeAnime ? { status: "loading", count: 0 } : { status: "skipped", count: 0 },
-  };
+  const results = [];
 
   const publish = () => {
-    const merged = mergeResults(PROVIDER_ORDER.flatMap((provider) => buckets[provider]));
-    onResults?.(merged, { ...providerStates });
+    const merged = mergeResults(results);
+    onResults?.(merged);
     return merged;
   };
 
-  const runProvider = async (key, fetcher, source) => {
-    try {
-      const raw = await fetcher();
-      if (signal?.aborted) throw signal.reason || new DOMException("Search cancelled.", "AbortError");
-      buckets[key] = source === "normalized" ? raw : normalizeMediaList(raw, source);
-      providerStates[key] = { status: "success", count: buckets[key].length };
-    } catch (error) {
-      if (signal?.aborted || isAbortError(error)) throw error;
-      providerStates[key] = { status: "error", count: 0, message: error.message || `${key} search failed.` };
-    }
-    onProviderStatus?.(key, providerStates[key]);
-    publish();
-  };
-
   const jobs = [];
-  if (includeMovies || includeTV) {
-    jobs.push(runProvider("tmdb", async () => {
-      const results = await searchMulti(query, { signal });
-      return [
-        ...(includeMovies ? normalizeMediaList(results.filter((item) => item.media_type === "movie"), "tmdb-movie") : []),
-        ...(includeTV ? normalizeMediaList(results.filter((item) => item.media_type === "tv"), "tmdb-tv") : []),
-      ];
-    }, "normalized"));
-  }
-  if (includeTV) jobs.push(runProvider("tvmaze", () => searchTVShows(query, { signal }), "tvmaze"));
-  if (includeAnime) jobs.push(runProvider("miruro", () => searchAnime(query, { signal }), "miruro"));
 
-  await Promise.all(jobs);
+  // One TMDB multi-search serves both films and series. No duplicate movie + TV search.
+  if (includeMovies || includeTV) {
+    jobs.push(
+      withTimeout((requestOptions) => searchMulti(query, requestOptions), "TMDB")
+        .then((items) => {
+          const filtered = items.filter((item) =>
+            item.media_type === "movie" ? includeMovies : includeTV
+          );
+          results.push(...normalizeMediaList(filtered, "tmdb"));
+          return publish();
+        })
+    );
+  }
+
+  if (includeAnime) {
+    jobs.push(
+      withTimeout((requestOptions) => searchAnime(query, requestOptions), "Miruro Anime")
+        .then((items) => {
+          results.push(...normalizeMediaList(items, "miruro"));
+          return publish();
+        })
+    );
+  }
+
+  const settled = await Promise.allSettled(jobs);
   const finalResults = publish();
-  const allFailed = Object.values(providerStates).every((state) => state.status === "error" || state.status === "skipped");
-  if (!finalResults.length && allFailed) {
-    const details = Object.entries(providerStates)
-      .filter(([, state]) => state.status === "error")
-      .map(([provider, state]) => `${provider}: ${state.message}`)
-      .join(" · ");
-    const error = new Error(details || "All media providers are currently unavailable.");
-    error.providerStates = providerStates;
-    throw error;
+
+  if (finalResults.length === 0 && settled.every((result) => result.status === "rejected")) {
+    throw new Error("All media providers are currently unavailable.");
   }
 
   return finalResults;
 };
 
-export const getMediaDetails = async (media) => {
+export const getMediaDetails = async (media, options = {}) => {
   if (!media?.provider || media?.providerId == null) {
     throw new Error("Media must include its provider and providerId.");
   }
 
-  const { provider, providerId, signal } = media;
-  const category = media.category || (provider === "tmdb-tv" ? "tv" : provider === "tmdb-movie" ? "movie" : null);
   let details;
+  let canonicalProvider = media.provider;
 
-  switch (provider) {
+  switch (media.provider) {
     case "tmdb":
-    case "tmdb-tv":
-      details = category === "tv"
-        ? await getTMDBTVDetails(providerId, { signal })
-        : await getMovieDetails(providerId, { signal });
+      if (media.category === "tv" || media.media_type === "tv") {
+        details = await getTMDBTVDetails(media.providerId, options);
+        canonicalProvider = "tmdb-tv";
+      } else {
+        details = await getMovieDetails(media.providerId, options);
+        canonicalProvider = "tmdb-movie";
+      }
       break;
+
     case "tmdb-movie":
-      details = await getMovieDetails(providerId, { signal });
+      details = await getMovieDetails(media.providerId, options);
+      canonicalProvider = "tmdb-movie";
       break;
-    case "tvmaze":
-      details = await getTVShowDetails(providerId, { signal });
+
+    case "tmdb-tv":
+      details = await getTMDBTVDetails(media.providerId, options);
+      canonicalProvider = "tmdb-tv";
       break;
+
     case "miruro":
     case "anime-rapidapi":
-      details = await getAnimeDetails(providerId, { signal });
+      details = await getAnimeDetails(media.providerId, options);
+      canonicalProvider = "miruro";
       break;
+
     default:
-      throw new Error(`Unsupported media provider: ${provider}`);
+      throw new Error(`Unsupported media provider: ${media.provider}`);
   }
 
-  const normalized = normalizeMedia(details, provider);
+  const normalized = normalizeMedia(details, canonicalProvider);
+
   return {
     ...details,
-    ...(normalized || {}),
-    provider,
-    providerId,
-    category: category || normalized?.category || details.category,
+    ...normalized,
+    // The route/playback ID remains the source ID. Anime additionally carries tmdbId
+    // for every displayed metadata field and all TMDB season lookups.
+    provider: canonicalProvider,
+    providerId: String(media.providerId),
+    tmdbId: details.tmdbId || (canonicalProvider.startsWith("tmdb-") ? String(details.id) : null),
     raw: details,
   };
 };
 
 export const getMediaDetailsByProvider = (provider, providerId, options = {}) =>
-  getMediaDetails({ provider, providerId, ...options });
-
-export const getCatalogServices = () => ({
-  getTrendingMovies,
-  getTrendingTV,
-  getPopularMovies,
-  getPopularTV,
-  getUpcomingMovies,
-  discoverMoviesByGenre,
-  discoverTVByGenre,
-});
+  getMediaDetails({ provider, providerId }, options);
