@@ -2,42 +2,48 @@ import { Router } from "express";
 import { requestTMDB } from "../services/tmdb.service.js";
 
 const router = Router();
-const allowedPath = (path) => [
+
+// Explicit allowlist: this is a TMDB proxy, not an arbitrary URL proxy.
+const allowedPaths = [
   /^\/search\/(?:movie|multi)$/,
-  /^\/find\/[^/]+$/,
-  /^\/(?:movie|tv)\/\d+$/,
+  /^\/find\/[A-Za-z0-9._%-]+$/,
+  /^\/movie\/\d+$/,
+  /^\/movie\/(?:popular|upcoming)$/,
+  /^\/tv\/\d+$/,
   /^\/tv\/\d+\/season\/\d+$/,
+  /^\/tv\/popular$/,
   /^\/trending\/(?:movie|tv)\/(?:day|week)$/,
   /^\/discover\/(?:movie|tv)$/,
-  /^\/movie\/(?:popular|upcoming)$/,
-  /^\/tv\/popular$/,
-].some((pattern) => pattern.test(path));
+];
+
+export const isAllowedTMDBPath = (path) =>
+  allowedPaths.some((pattern) => pattern.test(path));
 
 router.get(/.*/, async (req, res) => {
-  const path = req.path;
-  if (!allowedPath(path)) return res.status(404).json({ error: "TMDB endpoint is not enabled by this proxy." });
+  // Inside a mounted Express router, req.url is relative to /api/tmdb
+  // and retains the original query string.
+  const upstreamPath = req.url || req.path;
+  const pathname = upstreamPath.split("?", 1)[0];
 
-  const controller = new AbortController();
-  const abortIfDisconnected = () => {
-    if (!res.writableEnded) controller.abort(new DOMException("Client disconnected.", "AbortError"));
-  };
-  req.on("aborted", abortIfDisconnected);
-  res.on("close", abortIfDisconnected);
+  if (!isAllowedTMDBPath(pathname)) {
+    return res.status(404).json({
+      error: "TMDB endpoint is not enabled by this proxy.",
+      path: pathname,
+    });
+  }
 
   try {
-    const query = req.originalUrl.includes("?") ? req.originalUrl.slice(req.originalUrl.indexOf("?")) : "";
-    const data = await requestTMDB(`${path}${query}`, { signal: controller.signal });
-    if (res.writableEnded || controller.signal.aborted) return;
+    const data = await requestTMDB(upstreamPath);
     res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
     return res.json(data);
   } catch (error) {
-    if (controller.signal.aborted) return;
     const status = Number(error.status) || 502;
-    if (status >= 500) console.warn(`[tmdb] ${path} ${status}: ${error.message}`);
-    return res.status(status).json({ error: error.message || "TMDB request failed." });
-  } finally {
-    req.off("aborted", abortIfDisconnected);
-    res.off("close", abortIfDisconnected);
+    console.error(`[tmdb] ${pathname} ${status}: ${error.message}`);
+    return res.status(status).json({
+      error: error.message || "TMDB request failed.",
+      provider: "tmdb",
+      code: error.code || "TMDB_UPSTREAM_ERROR",
+    });
   }
 });
 
