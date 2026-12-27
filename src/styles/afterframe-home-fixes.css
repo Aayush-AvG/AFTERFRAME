@@ -4,7 +4,7 @@
   --af-topbar-height: 76px;
   --af-oxblood: #84252d;
   --af-copper: #a46e4a;
-  --af-font-ui: "Manrope", Arial, sans-serif;
+  --af-font-ui: "IBM Plex Sans Variable", "IBM Plex Sans", Arial, sans-serif;
 }
 
 html[data-theme="light"] {

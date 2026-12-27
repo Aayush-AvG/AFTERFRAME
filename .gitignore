@@ -1,15 +1,29 @@
+# Dependencies
 node_modules/
-**/node_modules/
+server/node_modules/
 
+# Build output
 dist/
+server/dist/
 coverage/
 
+# Environment secrets
 .env
 .env.*
 !.env.example
+server/.env
+server/.env.*
+!server/.env.example
 
-*.log
+# Local tooling and operating system files
 .DS_Store
 Thumbs.db
+*.log
+.vscode/
+.idea/
 
-.wrangler/
+# Local archives and exports
+*.zip
+*.7z
+*.tar
+*.gz

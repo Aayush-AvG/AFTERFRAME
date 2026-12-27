@@ -5,9 +5,6 @@ import { getTMDBImageUrl, getTMDBSeasonDetails } from "@/services/tmdb";
 import { getMediaPath, navigate } from "@/utils/navigation";
 import { AfterframeLoadingScene } from "@/components/AfterframeMediaScenes";
 
-// --------------------------------------------------
-// DATA HELPERS
-// --------------------------------------------------
 
 const asArray = (value) => Array.isArray(value) ? value : [];
 
@@ -296,30 +293,104 @@ const LoadingPage = () => (
       label="Opening the title file"
       detail="Gathering the artwork, credits and story notes."
     />
-    <div className="af-details-loading-shell mx-auto max-w-7xl">
+
+    <div className="af-details-loading-shell">
       <div className="af-details-skeleton-topline">
-        <div className="h-5 w-32 rounded bg-white/10" />
-        <div className="h-5 w-20 rounded bg-white/10" />
+        <span className="af-details-skeleton-bar af-details-skeleton-brand" />
+        <span className="af-details-skeleton-bar af-details-skeleton-short" />
       </div>
-      <div className="af-details-skeleton-hero grid gap-8 md:grid-cols-[240px_minmax(0,1fr)] md:items-end">
-        <div className="af-details-skeleton-poster aspect-[2/3] rounded-sm bg-white/5" />
-        <div className="af-details-skeleton-copy space-y-5 pb-8">
-          <div className="h-3 w-28 rounded bg-white/10" />
-          <div className="h-14 w-3/4 rounded bg-white/10" />
-          <div className="h-4 w-2/3 rounded bg-white/5" />
-          <div className="h-12 w-40 rounded bg-white/10" />
+
+      <section className="af-details-skeleton-hero">
+        <div className="af-details-skeleton-poster" />
+
+        <div className="af-details-skeleton-copy">
+          <span className="af-details-skeleton-bar af-details-skeleton-kicker" />
+          <span className="af-details-skeleton-bar af-details-skeleton-title" />
+          <span className="af-details-skeleton-bar af-details-skeleton-title af-details-skeleton-title-short" />
+          <span className="af-details-skeleton-bar af-details-skeleton-subtitle" />
+
+          <div className="af-details-skeleton-tags">
+            <span className="af-details-skeleton-bar" />
+            <span className="af-details-skeleton-bar" />
+            <span className="af-details-skeleton-bar" />
+            <span className="af-details-skeleton-bar" />
+          </div>
+
+          <div className="af-details-skeleton-actions">
+            <span className="af-details-skeleton-bar af-details-skeleton-action" />
+            <span className="af-details-skeleton-bar af-details-skeleton-action" />
+          </div>
         </div>
-      </div>
-      <div className="af-details-skeleton-content">
-        <div className="h-8 w-2/5 rounded bg-white/10" />
-        <div className="mt-5 h-24 rounded bg-white/5" />
-        <div className="mt-10 h-8 w-1/3 rounded bg-white/10" />
-        <div className="mt-5 grid grid-cols-3 gap-4">
-          <div className="h-32 rounded bg-white/5" />
-          <div className="h-32 rounded bg-white/5" />
-          <div className="h-32 rounded bg-white/5" />
+
+        <aside className="af-details-skeleton-side">
+          <span className="af-details-skeleton-bar af-details-skeleton-side-heading" />
+          <span className="af-details-skeleton-bar" />
+          <span className="af-details-skeleton-bar" />
+          <span className="af-details-skeleton-bar" />
+          <span className="af-details-skeleton-bar" />
+          <span className="af-details-skeleton-bar af-details-skeleton-side-last" />
+        </aside>
+      </section>
+
+      <section className="af-details-skeleton-overview">
+        <div className="af-details-skeleton-overview-copy">
+          <span className="af-details-skeleton-bar af-details-skeleton-section-title" />
+          <span className="af-details-skeleton-bar" />
+          <span className="af-details-skeleton-bar" />
+          <span className="af-details-skeleton-bar" />
+          <span className="af-details-skeleton-bar af-details-skeleton-overview-short" />
         </div>
-      </div>
+
+        <div className="af-details-skeleton-stats">
+          <span className="af-details-skeleton-bar af-details-skeleton-section-title" />
+
+          <div className="af-details-skeleton-stat-grid">
+            {Array.from({ length: 4 }, (_, index) => (
+              <div className="af-details-skeleton-stat" key={index}>
+                <span className="af-details-skeleton-bar" />
+                <span className="af-details-skeleton-bar" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="af-details-skeleton-section">
+        <div className="af-details-skeleton-section-heading">
+          <span className="af-details-skeleton-bar af-details-skeleton-section-title" />
+          <span className="af-details-skeleton-bar af-details-skeleton-short" />
+        </div>
+
+        <div className="af-details-skeleton-person-grid">
+          {Array.from({ length: 6 }, (_, index) => (
+            <div className="af-details-skeleton-person-card" key={index}>
+              <span className="af-details-skeleton-bar af-details-skeleton-person-art" />
+              <span className="af-details-skeleton-bar af-details-skeleton-person-line" />
+              <span className="af-details-skeleton-bar af-details-skeleton-person-line-short" />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="af-details-skeleton-section af-details-skeleton-episodes">
+        <div className="af-details-skeleton-section-heading">
+          <span className="af-details-skeleton-bar af-details-skeleton-section-title" />
+          <span className="af-details-skeleton-bar af-details-skeleton-short" />
+        </div>
+
+        <div className="af-details-skeleton-episode-grid">
+          {Array.from({ length: 3 }, (_, index) => (
+            <div className="af-details-skeleton-episode" key={index}>
+              <span className="af-details-skeleton-bar af-details-skeleton-episode-art" />
+              <div>
+                <span className="af-details-skeleton-bar" />
+                <span className="af-details-skeleton-bar" />
+                <span className="af-details-skeleton-bar" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   </main>
 );
@@ -329,6 +400,7 @@ const LoadingPage = () => (
 // --------------------------------------------------
 
 const MediaDetailsPage = ({ category, id }) => {
+  
   const [media, setMedia] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -409,7 +481,12 @@ const MediaDetailsPage = ({ category, id }) => {
     };
   }, [category, id]);
 
-  const isEpisodicTitle = category === "tv" || (category === "anime" && media?.media_type !== "movie");
+  const isEpisodicTitle =
+  category === "tv" ||
+  (
+    category === "anime" &&
+    String(media?.format || media?.media_type || "").toLowerCase() !== "movie"
+  );
 
   useEffect(() => {
     if (!media || category === "anime" || !isEpisodicTitle || !selectedSeason || !media.tmdbId) {
@@ -725,12 +802,31 @@ const MediaDetailsPage = ({ category, id }) => {
               )}
 
               {!isUnreleasedMovie ? (
-                <button
-                  onClick={() => navigate(watchPath)}
-                  className="bg-[#eeeae3] px-7 py-4 font-mono text-[10px] uppercase tracking-[.2em] text-[#B47A4D] transition hover:bg-white hover:text-[#9B633B]"
-                >
-                  Watch now <span className="ml-2">→</span>
-                </button>
+               <>
+ {!isUnreleasedMovie ? (
+  <button
+    type="button"
+    onClick={() => navigate(watchPath)}
+    className="bg-[#eeeae3] px-7 py-4 font-mono text-[10px] uppercase tracking-[.2em] text-[#B47A4D] transition hover:bg-white hover:text-[#9B633B]"
+  >
+    Watch now <span className="ml-2">→</span>
+  </button>
+) : (
+  <span className="inline-flex items-center border border-[#D4A17B]/45 bg-[#D4A17B]/10 px-7 py-4 font-mono text-[10px] uppercase tracking-[.2em] text-[#D4A17B]">
+    Coming soon
+  </span>
+)}
+
+  <button
+    type="button"
+    className="af-download-detail-action"
+    onClick={() => setDownloadDialogOpen(true)}
+    aria-haspopup="dialog"
+    aria-label={`Download ${title} for offline viewing`}
+  >
+    <span aria-hidden="true">↓</span> Download
+  </button>
+</>
               ) : (
                 <span className="inline-flex items-center border border-[#D4A17B]/45 bg-[#D4A17B]/10 px-7 py-4 font-mono text-[10px] uppercase tracking-[.2em] text-[#D4A17B]">
                   Coming soon
@@ -966,6 +1062,9 @@ const MediaDetailsPage = ({ category, id }) => {
 
        
       </div>
+
+    
+
     </main>
   );
 };

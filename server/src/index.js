@@ -13,11 +13,13 @@ const [
   { default: animeRoutes },
   { default: tmdbRoutes },
   { default: anilistRoutes },
+  { default: mediaSourcesRoutes },
 ] = await Promise.all([
   import("./routes/health.routes.js"),
   import("./routes/anime.routes.js"),
   import("./routes/tmdb.routes.js"),
   import("./routes/anilist.routes.js"),
+  import("./routes/media-sources.routes.js"),
 ]);
 
 const app = express();
@@ -47,10 +49,10 @@ app.use((req, res, next) => {
     res.setHeader("Access-Control-Allow-Origin", origin);
   }
 
-  res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS");
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Accept, Content-Type, Range, If-None-Match"
+    "Accept, Content-Type, Range, If-None-Match, Authorization"
   );
   res.setHeader(
     "Access-Control-Expose-Headers",
@@ -91,6 +93,7 @@ app.use("/api/health", healthRoutes);
 app.use("/api/anime", animeRoutes);
 app.use("/api/tmdb", tmdbRoutes);
 app.use("/api/anilist", anilistRoutes);
+app.use("/api/media-sources", mediaSourcesRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: "API route not found.", path: req.path });

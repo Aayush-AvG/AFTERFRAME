@@ -4,12 +4,12 @@
    ========================================================= */
 
 :root {
-  --font-sans: "Manrope", sans-serif;
+  --font-sans: "IBM Plex Sans Variable", sans-serif;
   --font-display: "Space Grotesk", sans-serif;
-  --font-body: "Manrope", sans-serif;
-  --font-editorial: "Instrument Serif", Georgia, serif;
+  --font-body: "IBM Plex Sans Variable", sans-serif;
+  --font-editorial: "Newsreader Variable", Georgia, serif;
   --font-mono: "Geist Mono", monospace;
-  --font-brush: "Yuji Mai", "Instrument Serif", Georgia, serif;
+  --font-brush: "Protest Revolution", "Newsreader Variable", Georgia, serif;
 
   --af-ink: #080807;
   --af-paper: #eeeae3;

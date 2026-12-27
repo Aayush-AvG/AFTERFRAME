@@ -1,32 +1,30 @@
 {
-  "name": "moviedb",
+  "name": "afterframe",
+  "version": "2.0.0",
   "private": true,
-  "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "lint": "eslint .",
     "preview": "vite preview",
-    "server:dev": "npm --prefix server run dev",
-    "server:start": "npm --prefix server run start"
+    "lint": "eslint .",
+    "server:dev": "npm --prefix server run dev"
+
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@fontsource-variable/ibm-plex-sans": "^5.3.1",
-    "@fontsource-variable/manrope": "^5.3.2",
     "@fontsource-variable/newsreader": "^5.3.1",
     "@fontsource-variable/space-grotesk": "^5.3.1",
-    "@fontsource/instrument-serif": "^5.3.1",
     "@fontsource/protest-revolution": "^5.3.1",
-    "@fontsource/yuji-mai": "^5.3.2",
     "@tailwindcss/vite": "^4.3.5",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "hls.js": "^1.7.5",
     "lucide-react": "^1.89.0",
+    "mux.js": "^7.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "shadcn": "^4.24.1",

@@ -1,4 +1,13 @@
-import { Clapperboard, Film, Home, Moon, Search, Sun, Tv } from "lucide-react";
+import {
+  Clapperboard,
+  Film,
+  Home,
+  Moon,
+  Search,
+  Sun,
+  Tv,
+} from "lucide-react";
+
 import { navigate } from "@/utils/navigation";
 
 const items = [
@@ -15,7 +24,11 @@ export default function SiteNavigation({
   onSearch,
 }) {
   const ThemeIcon = theme === "dark" ? Sun : Moon;
-  const themeLabel = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
+
+  const themeLabel =
+    theme === "dark"
+      ? "Switch to light mode"
+      : "Switch to dark mode";
 
   return (
     <>
@@ -26,14 +39,19 @@ export default function SiteNavigation({
           onClick={() => navigate("/")}
           aria-label="Afterframe home"
         >
-          <span className="af-brand-mark" aria-hidden="true">AF</span>
+          <span className="af-brand-mark" aria-hidden="true">
+            AF
+          </span>
+
           <span className="af-brand-copy">
             <span className="af-brand-name">AFTERFRAME</span>
-            <span className="af-brand-subtitle">THE MOVING IMAGE ARCHIVE</span>
           </span>
         </button>
 
-        <nav className="af-desktop-nav" aria-label="Main navigation">
+        <nav
+          className="af-desktop-nav"
+          aria-label="Main navigation"
+        >
           {items.map(({ id, label, path }) => (
             <button
               key={id}
@@ -58,10 +76,11 @@ export default function SiteNavigation({
             <span>Search</span>
             <kbd>/</kbd>
           </button>
+
           <button
             type="button"
             className="af-theme-toggle"
-            onClick={(event) => onToggleTheme?.(event.currentTarget)}
+            onClick={onToggleTheme}
             aria-label={themeLabel}
             title={themeLabel}
             aria-pressed={theme === "dark"}
@@ -72,7 +91,10 @@ export default function SiteNavigation({
         </div>
       </header>
 
-      <nav className="af-mobile-nav" aria-label="Main navigation">
+      <nav
+        className="af-mobile-nav"
+        aria-label="Main navigation"
+      >
         {items.map(({ id, label, path, icon: Icon }) => (
           <button
             key={id}
@@ -85,7 +107,13 @@ export default function SiteNavigation({
             <span>{label}</span>
           </button>
         ))}
-        <button type="button" className="af-mobile-nav-link" onClick={onSearch}>
+
+        <button
+          type="button"
+          className="af-mobile-nav-link"
+          onClick={onSearch}
+          aria-label="Search"
+        >
           <Search size={18} strokeWidth={1.7} aria-hidden="true" />
           <span>Search</span>
         </button>
